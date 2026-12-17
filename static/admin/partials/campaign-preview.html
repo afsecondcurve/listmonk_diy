@@ -2,9 +2,16 @@
 <dialog class="preview-modal" x-ref="previewDialog" @close="onPreviewClose">
 	<div class="dialog-card">
 		<header class="dialog-head hstack justify-between">
-			<h4 class="dialog-title" x-text="preview.title"></h4>
+			<div class="preview-heading">
+				<h4 class="dialog-title" x-text="preview.title"></h4>
+				<div class="text-light" x-text="typeof form !== 'undefined' ? form.subject : ''"></div>
+			</div>
+			<div role="group" class="preview-sizes" aria-label="{{ .L.T "globals.buttons.preview" }}">
+				<button type="button" class="small" :class="{ outline: preview.mobile }" :aria-pressed="!preview.mobile" @click="preview.mobile = false">{{ .L.T "campaigns.desktop" }}</button>
+				<button type="button" class="small" :class="{ outline: !preview.mobile }" :aria-pressed="!!preview.mobile" @click="preview.mobile = true">{{ .L.T "campaigns.mobile" }}</button>
+			</div>
 		</header>
-		<section class="dialog-body preview" :aria-busy="preview.loading">
+		<section class="dialog-body preview" :class="{ 'mobile-preview': preview.mobile }" :aria-busy="preview.loading">
 			<form method="post" x-ref="previewForm" :action="preview.url" target="campaign-preview-frame">
 				<input type="hidden" name="template_id" :value="preview.templateID" />
 				<input type="hidden" name="content_type" :value="preview.contentType" />

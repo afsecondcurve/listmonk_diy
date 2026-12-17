@@ -592,6 +592,66 @@ func (a *App) UpdateCampaign(c *echo.Context) error {
 	return c.JSON(http.StatusOK, okResp{out})
 }
 
+// CampaignAudience 按编辑器所选名单预估；不静默丢弃无权名单，避免误报部分人数。
+func (a *App) CampaignAudience(c *echo.Context) error {
+	req := struct {
+		Lists []int  `json:"lists"`
+		Type  string `json:"type"`
+	}{Type: models.CampaignTypeRegular}
+	if err := c.Bind(&req); err != nil {
+		return err
+	}
+	if len(req.Lists) == 0 || (req.Type != models.CampaignTypeRegular && req.Type != models.CampaignTypeOptin) {
+		return echo.NewHTTPError(http.StatusBadRequest, a.i18n.T("campaigns.fieldInvalidListIDs"))
+	}
+	for _, id := range req.Lists {
+		if id <= 0 {
+			return echo.NewHTTPError(http.StatusBadRequest, a.i18n.T("campaigns.fieldInvalidListIDs"))
+		}
+	}
+	user := auth.GetUser(c)
+	if err := user.HasListPerm(auth.PermTypeManage, req.Lists...); err != nil {
+		return echo.NewHTTPError(http.StatusForbidden, a.i18n.Ts("globals.messages.permissionDenied", "name", auth.PermListManage))
+	}
+	count, err := a.core.CampaignAudience(c.Request().Context(), req.Lists, req.Type)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, okResp{map[string]any{"count": count}})
+}
+
+// SavedCampaignAudience 从已保存草稿读取名单、类型和发送时间，沿用首次发送权限。
+func (a *App) SavedCampaignAudience(c *echo.Context) error {
+	id := getID(c)
+	if err := a.checkCampaignPerm(auth.PermTypeManage, id, c); err != nil {
+		return err
+	}
+	camp, err := a.core.GetCampaignForPreview(id, 0)
+	if err != nil {
+		return err
+	}
+	if camp.Status != models.CampaignStatusDraft {
+		return echo.NewHTTPError(http.StatusBadRequest, a.i18n.T("campaigns.cantUpdate"))
+	}
+	var ids []int
+	for _, l := range camp.ParsedLists() {
+		if l.ID > 0 {
+			ids = append(ids, l.ID)
+		}
+	}
+	// 复核实际读取到的名单，防止鉴权后并发编辑改变范围。
+	user := auth.GetUser(c)
+	if !user.HasPerm(auth.PermCampaignsManageAll) && user.HasListPerm(auth.PermTypeManage, ids...) != nil {
+		return echo.NewHTTPError(http.StatusForbidden, a.i18n.Ts("globals.messages.permissionDenied", "name", auth.PermListManage))
+	}
+	count, err := a.core.CampaignAudience(c.Request().Context(), ids, camp.Type)
+	if err != nil {
+		return err
+	}
+	c.Response().Header().Set("Cache-Control", "no-store")
+	return c.JSON(http.StatusOK, okResp{map[string]any{"count": count, "lists": len(ids), "name": camp.Name, "send_at": camp.SendAt}})
+}
+
 // UpdateCampaignStatus handles campaign status modification.
 func (a *App) UpdateCampaignStatus(c *echo.Context) error {
 	// Get the campaign ID.

@@ -47,16 +47,12 @@
 				<a href="{{ URI "/admin" }}"><img src="{{ URI "/admin/static/logo.svg" }}?v={{ .AssetVersion }}" alt="listmonk" /></a>
 			</header>
 			{{ template "admin-sidebar" . }}
-
-			<footer id="footer">
-				<span class="text-light text-8" title="Page render time">{{ .ReqDuration }}</span>
-			</footer>
 		</aside>
 
 		<main>
 			<header class="main-bar">
 				<div class="mobile-branding">
-					<button data-sidebar-toggle type="button" aria-label="Toggle sidebar menu" class="small">
+					<button data-sidebar-toggle type="button" aria-label="{{ .L.T "menu.toggle" }}" class="small">
 						{{ Icon "menu" }}
 					</button>
 					<a href="{{ URI "/admin" }}"><img src="{{ URI "/admin/static/favicon.png" }}?v={{ .AssetVersion }}" alt="listmonk" /></a>

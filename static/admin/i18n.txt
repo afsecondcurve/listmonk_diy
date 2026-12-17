@@ -1,6 +1,14 @@
 # List of i18n keys whose translated strings are rendered on admin HTML pages as a map for JS to use.
 
 # Globals.
+editor.characters
+campaigns.leaveDraft
+campaigns.audienceEstimate
+campaigns.audienceLoading
+campaigns.audienceError
+campaigns.audienceEmpty
+campaigns.confirmAudience
+campaigns.confirmScheduleAudience
 globals.terms.all
 globals.buttons.back
 globals.buttons.cancel

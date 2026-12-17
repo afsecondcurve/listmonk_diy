@@ -2,6 +2,7 @@
 import Squire from 'squire-rte';
 import DOMPurify from 'dompurify';
 import { beautifyHTML } from './content.js';
+import { contentCount } from './content-count.js';
 import { setupTable } from './richtext/table.js';
 import { toast } from './utils.js';
 import {
@@ -345,8 +346,8 @@ class RichtextEditor extends HTMLElement {
     const range = document.createRange();
     range.selectNodeContents(this.content);
     const text = this.editor.getSelectedText(range).trim();
-    const n = text ? text.split(/\s+/).length : 0;
-    this.querySelector('[data-rte-wordcount]').textContent = i18n.tc('editor.words', n, { num: n });
+    const { key, n } = contentCount(text, document.documentElement.lang);
+    this.querySelector('[data-rte-wordcount]').textContent = i18n.tc(key, n);
   }
 
   // Responsive toolbar

@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"database/sql"
 	"net/http"
 	"time"
@@ -358,6 +359,16 @@ func (c *Core) DeleteCampaigns(ids []int, query string, statuses, tags []string,
 	}
 
 	return nil
+}
+
+// CampaignAudience 只读统计符合首次领取条件的独立联系人，不触碰发送进度。
+func (c *Core) CampaignAudience(ctx context.Context, listIDs []int, typ string) (int, error) {
+	var count int
+	if err := c.q.CampaignAudience.GetContext(ctx, &count, pq.Array(listIDs), typ); err != nil {
+		c.log.Printf("error estimating campaign audience: %v", err)
+		return 0, echo.NewHTTPError(http.StatusInternalServerError, c.i18n.T("campaigns.audienceError"))
+	}
+	return count, nil
 }
 
 // CampaignHasLists checks for a permitted list, optionally requiring all lists to be permitted.

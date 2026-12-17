@@ -191,6 +191,19 @@ SELECT EXISTS (
     SELECT 1 FROM campaign_lists WHERE campaign_id = $1 AND NOT (list_id = ANY($2::INT[]))
 ));
 
+-- name: campaign-audience
+-- 只读预估：与 next-campaigns 和 next-campaign-subscribers 的首次领取规则保持一致。
+SELECT COUNT(DISTINCT sl.subscriber_id)
+FROM subscriber_lists sl
+JOIN lists l ON l.id = sl.list_id
+JOIN subscribers s ON s.id = sl.subscriber_id
+WHERE sl.list_id = ANY($1::INT[]) AND s.status != 'blocklisted'
+    AND CASE
+        WHEN $2 = 'optin' THEN sl.status = 'unconfirmed' AND l.optin = 'double'
+        WHEN l.optin = 'double' THEN sl.status = 'confirmed'
+        ELSE sl.status != 'unsubscribed'
+    END;
+
 -- name: next-campaigns
 -- Retrieves campaigns that are running (or scheduled and the time's up) and need
 -- to be processed. It updates the to_send count and max_subscriber_id of the campaign,

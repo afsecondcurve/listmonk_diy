@@ -19,7 +19,7 @@
 			{{ if eq $d.Tab "activity" }}<input type="hidden" name="tab" value="activity" />{{ end }}
 			{{ if $d.Subscriber }}<input type="hidden" name="subscriber_id" value="{{ $d.Subscriber.ID }}" />{{ end }}
 			<div class="card float">
-				<h4 class="title">{{ .L.T "globals.terms.analytics" }}</h4>
+				<p class="text-light" x-show="items.length === 0">{{ if eq $d.Resource "lists" }}{{ .L.T "analytics.pickList" }}{{ else }}{{ .L.T "analytics.pickCampaign" }}{{ end }}</p>
 				<div class="row">
 					<div class="col-5">
 						<div data-field>

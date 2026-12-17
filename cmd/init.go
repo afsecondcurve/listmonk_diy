@@ -876,7 +876,8 @@ func initMediaStore(ko *koanf.Koanf) media.Store {
 		ko.Unmarshal("upload.filesystem", &o)
 		o.RootURL = ko.String("app.root_url")
 		o.UploadPath = filepath.Clean(o.UploadPath)
-		o.UploadURI = filepath.Clean(o.UploadURI)
+		// URL 在 Windows 上也使用正斜杠，只有磁盘路径使用系统分隔符。
+		o.UploadURI = path.Clean(o.UploadURI)
 		up, err := filesystem.New(o)
 		if err != nil {
 			lo.Fatalf("error initializing filesystem upload provider %s", err)
@@ -1335,6 +1336,8 @@ func awaitReload(sigChan chan os.Signal, closerWait chan bool, closer func()) ch
 // initTplFuncs returns a generic template func map with custom template
 // functions and sprig template functions.
 func initTplFuncs(i *i18n.I18n, u *UrlConfig) template.FuncMap {
+	// 语言包会叠加到英文基础包，Code 字段仍是基础语言，需读取当前字典。
+	zh := i.T("_.code") == "zh-CN"
 	funcs := template.FuncMap{
 		"RootURL": func() string {
 			return u.RootURL
@@ -1424,7 +1427,10 @@ func initTplFuncs(i *i18n.I18n, u *UrlConfig) template.FuncMap {
 		"NiceDate": func(t any, withTime ...bool) string {
 			layout := i.T("_.date_short")
 			if len(withTime) > 0 && withTime[0] {
-				layout += ", 15:04"
+				if !zh {
+					layout += ","
+				}
+				layout += " 15:04"
 			}
 
 			return niceDate(t, layout, i.FormatDate)
@@ -1437,7 +1443,7 @@ func initTplFuncs(i *i18n.I18n, u *UrlConfig) template.FuncMap {
 			if !ok {
 				return ""
 			}
-			return compactDate(t, time.Now(), i.FormatDate, len(withTime) > 0 && withTime[0], len(withTime) > 1 && withTime[1])
+			return compactDate(t, time.Now(), i.FormatDate, zh, len(withTime) > 0 && withTime[0], len(withTime) > 1 && withTime[1])
 		},
 		"FormatTimestamps": func(from, to any) string {
 			f, fok := toTime(from)
@@ -1445,14 +1451,18 @@ func initTplFuncs(i *i18n.I18n, u *UrlConfig) template.FuncMap {
 			if !fok || !tok {
 				return ""
 			}
-			return formatTimestamps(f, t, time.Now(), i.FormatDate)
+			return formatTimestamps(f, t, time.Now(), i.FormatDate, zh)
 		},
 		"ExactDate": func(v any) string {
 			t, ok := toTime(v)
 			if !ok {
 				return ""
 			}
-			return i.FormatDate(t.In(time.Local), "Mon, 2 Jan 2006, 15:04:05 MST (UTC Z07:00)")
+			layout := "Mon, 2 Jan 2006, 15:04:05 MST (UTC Z07:00)"
+			if zh {
+				layout = "2006年1月2日 Mon 15:04:05 MST (UTC Z07:00)"
+			}
+			return i.FormatDate(t.In(time.Local), layout)
 		},
 		"Duration": func(from, to any) string {
 			f, ok := toTime(from)

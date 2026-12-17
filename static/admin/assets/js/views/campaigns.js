@@ -5,6 +5,7 @@ import {
   i18n,
 } from '../main.js';
 import * as u from '../utils.js';
+import { getAudience, confirmAudience } from '../campaign-audience.js';
 
 function component() {
   return {
@@ -43,14 +44,27 @@ function component() {
       this.preview.loading = true;
     },
 
-    async onChangeStatus(id, name, status) {
-      const msg = status === 'scheduled' ? i18n.t('campaigns.confirmSchedule') : null;
-      if (!(await u.confirm(msg))) {
-        return;
-      }
+    changingStatus: false,
+    async onChangeStatus(id, name, status, firstSend = false) {
+      if (this.changingStatus) return;
+      this.changingStatus = true;
+      try {
+        if (firstSend) {
+          const audience = await getAudience(id).catch(() => null);
+          if (!audience || !!audience.send_at !== (status === 'scheduled')) {
+            u.toast(i18n.t('campaigns.audienceError'), 'danger');
+            return;
+          }
+          if (!(await confirmAudience(audience))) return;
+        } else if (!(await u.confirm())) {
+          return;
+        }
 
-      await api('campaigns', `/campaigns/${id}/status`, 'PUT', { status });
-      u.reload({ message: i18n.ts('globals.messages.statusChanged', { name, status: i18n.t(`globals.terms.${status}`) }) });
+        await api('campaigns', `/campaigns/${id}/status`, 'PUT', { status });
+        u.reload({ message: i18n.ts('globals.messages.statusChanged', { name, status: i18n.t(`globals.terms.${status}`) }) });
+      } finally {
+        this.changingStatus = false;
+      }
     },
 
     async onClone(id, name) {

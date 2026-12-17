@@ -8,6 +8,7 @@ import {
   urls,
 } from '../main.js';
 import * as u from '../utils.js';
+import { getAudience, confirmAudience } from '../campaign-audience.js';
 
 // Media tag for <ot-taginput> attachments.
 class MediaTag {
@@ -32,8 +33,12 @@ function toLocalInput(iso) {
 }
 
 function component(camp, sel) {
+  let audienceRequest;
   const c = camp || {};
   const isNew = !c.id;
+  let savedDraft;
+  let beforeUnload;
+  let onNavigate;
 
   // Initial lists. For a new campaign, resolve optional `?list_id` query params.
   let lists = Array.isArray(c.lists) ? c.lists.slice() : [];
@@ -49,7 +54,6 @@ function component(camp, sel) {
     editorReady: false,
     visualTemplateId: null,
     _mediaTarget: null,
-    _saved: false,
 
     preview: {
       title: c.name || '', url: '', loading: true, templateID: null, contentType: '', archiveMeta: '', body: '',
@@ -95,6 +99,41 @@ function component(camp, sel) {
         }
       }
 
+      savedDraft = this._draftSnapshot();
+      this.$store.admin.draftGuard = {
+        hasChanges: () => JSON.stringify(this._draftSnapshot()) !== JSON.stringify(savedDraft),
+        skipOnce: false,
+      };
+      beforeUnload = (event) => {
+        const guard = this.$store.admin.draftGuard;
+        if (guard.skipOnce) {
+          guard.skipOnce = false;
+          return;
+        }
+        if (guard.hasChanges()) {
+          event.preventDefault();
+          event.returnValue = true;
+        }
+      };
+      window.addEventListener('beforeunload', beforeUnload);
+
+      // 站内跳转明确提供取消选项，刷新及关闭窗口仍由浏览器原生提示保护。
+      onNavigate = async (event) => {
+        if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        const link = event.target.closest?.('a[href]');
+        if (!link || (link.target && link.target !== '_self') || link.hasAttribute('download')) return;
+        const href = link.href;
+        if (typeof href !== 'string' || !/^https?:/.test(href) || href.split('#')[0] === window.location.href.split('#')[0]) return;
+        const guard = this.$store.admin.draftGuard;
+        if (!guard.hasChanges()) return;
+        event.preventDefault();
+        if (await u.confirm(i18n.t('campaigns.leaveDraft'), { focusCancel: true })) {
+          guard.skipOnce = true;
+          window.location.assign(href);
+        }
+      };
+      document.addEventListener('click', onNavigate);
+
       // Mount content editor plugins only when the 'content' tab is active.
       try {
         if (new URLSearchParams(window.location.hash.slice(1)).get('tab') === 'content') {
@@ -121,6 +160,43 @@ function component(camp, sel) {
           this.onPickMedia(e.data.media);
         }
       });
+    },
+
+    destroy() {
+      audienceRequest?.abort();
+      window.removeEventListener('beforeunload', beforeUnload);
+      document.removeEventListener('click', onNavigate);
+      this.$store.admin.draftGuard = null;
+    },
+
+    // 离开时比较表单原值，不调用会触发校验提示的 _payload()。
+    _draftSnapshot() {
+      const draft = { ...this.form, testEmails: undefined };
+      draft.lists = draft.lists.map((l) => l.id);
+      draft.media = draft.media.map((m) => m.id);
+      draft.tags = draft.tags.slice();
+      if (!draft.sendLater) {
+        draft.sendAtLocal = '';
+      }
+      // 可视化编辑器加载时会重新生成 HTML，只比较可编辑的源数据。
+      if (draft.content_type === 'visual' && draft.body_source) {
+        try {
+          draft.body_source = JSON.parse(draft.body_source);
+          draft.body = undefined;
+        } catch { /* 非 JSON 的旧数据保留原文比较。 */ }
+      }
+      return draft;
+    },
+
+    _markSaved(submitted, slug) {
+      // 请求期间仍可编辑，只把提交的版本标记为已保存。
+      if (slug) {
+        if (this.form.archive_slug === submitted.archive_slug) {
+          this.form.archive_slug = slug;
+        }
+        submitted.archive_slug = slug;
+      }
+      savedDraft = submitted;
     },
 
     // ===============
@@ -290,21 +366,23 @@ function component(camp, sel) {
         media: p.media,
       };
 
+      const snapshot = this._draftSnapshot();
       const d = await api('campaigns', '/campaigns', 'POST', data);
-      this._saved = true;
+      savedDraft = snapshot;
       u.redirect(`${urls.admin}/campaigns/${d.id}#tab=content`, { message: i18n.ts('globals.messages.created', { name: d.name }) });
     },
 
     async onSave() {
       const p = this._payload();
       if (!p) {
-        return;
+        return false;
       }
 
+      const snapshot = this._draftSnapshot();
       const d = await api('campaigns', `/campaigns/${this.form.id}`, 'PUT', p);
-      this._saved = true;
-      this.form.archive_slug = d.archive_slug || this.form.archive_slug;
+      this._markSaved(snapshot, d.archive_slug);
       u.toast(i18n.ts('globals.messages.updated', { name: d.name }));
+      return true;
     },
 
     // Global Ctrl/Cmd+S handler.
@@ -318,18 +396,54 @@ function component(camp, sel) {
       }
     },
 
-    async onStart() {
-      if (!this.canStart && !this.canSchedule) {
-        return;
+    audienceHint: '',
+    async estimateAudience() {
+      audienceRequest?.abort();
+      const lists = this.form.lists.map((l) => l.id);
+      if (!lists.length) {
+        this.audienceHint = '';
+        return null;
       }
-      if (!(await u.confirm())) {
-        return;
+      audienceRequest = new AbortController();
+      const { signal } = audienceRequest;
+      this.audienceHint = i18n.t('campaigns.audienceLoading');
+      const data = await getAudience(null, { lists, type: this.form.type }, signal).catch(() => null);
+      if (signal.aborted) return null;
+      if (!data) {
+        this.audienceHint = i18n.t('campaigns.audienceError');
+        return null;
       }
+      this.audienceHint = data.count === 0 ? i18n.t('campaigns.audienceEmpty')
+        : i18n.ts('campaigns.audienceEstimate', { count: u.formatNumber(data.count) });
+      return { count: data.count, lists: new Set(lists).size };
+    },
 
-      const status = this.canStart ? 'running' : 'scheduled';
-      await this.onSave();
-      await api('campaigns', `/campaigns/${this.form.id}/status`, 'PUT', { status });
-      u.redirect(`${urls.admin}/campaigns`, { message: i18n.ts('globals.messages.statusChanged', { name: this.form.name, status: i18n.t(`globals.terms.${status}`) }) });
+    starting: false,
+    async onStart() {
+      if (this.starting || (!this.canStart && !this.canSchedule)) return;
+      this.starting = true;
+      try {
+        const status = this.canStart ? 'running' : 'scheduled';
+        if (this.form.status === 'draft') {
+          const draft = JSON.stringify(this._draftSnapshot());
+          const audience = await this.estimateAudience();
+          if (!audience || draft !== JSON.stringify(this._draftSnapshot())) {
+            u.toast(i18n.t('campaigns.audienceError'), 'danger');
+            return;
+          }
+          if (!(await confirmAudience({
+            ...audience, name: this.form.name, send_at: this.form.sendLater ? this.form.sendAtLocal : null,
+          }))) return;
+        } else if (!(await u.confirm())) {
+          return;
+        }
+
+        if (!(await this.onSave()) || this.$store.admin.draftGuard.hasChanges()) return;
+        await api('campaigns', `/campaigns/${this.form.id}/status`, 'PUT', { status });
+        u.redirect(`${urls.admin}/campaigns`, { message: i18n.ts('globals.messages.statusChanged', { name: this.form.name, status: i18n.t(`globals.terms.${status}`) }) });
+      } finally {
+        this.starting = false;
+      }
     },
 
     async onUnschedule() {
@@ -363,13 +477,20 @@ function component(camp, sel) {
       let meta = {};
       try { meta = JSON.parse(this.form.archiveMetaStr || '{}'); } catch (e) { u.toast(e.toString(), 'danger'); return; }
 
+      const snapshot = {
+        ...savedDraft,
+        archive: this.form.archive,
+        archive_template_id: this.form.archive_template_id,
+        archiveMetaStr: this.form.archiveMetaStr,
+        archive_slug: this.form.archive_slug,
+      };
       const d = await api('campaigns', `/campaigns/${this.form.id}/archive`, 'PUT', {
         archive: this.form.archive,
         archive_template_id: this.form.archive_template_id,
         archive_meta: meta,
         archive_slug: this.form.archive_slug,
       });
-      this.form.archive_slug = d.archive_slug || this.form.archive_slug;
+      this._markSaved(snapshot, d.archive_slug);
 
       u.toast(i18n.t('globals.messages.done'));
     },

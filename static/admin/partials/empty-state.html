@@ -7,3 +7,15 @@
 </div>
 {{- if . }}</td></tr>{{ end -}}
 {{- end }}
+
+{{ define "no-matches" -}}
+<tr><td colspan="{{ .Columns }}">
+	<div class="empty-state">
+		{{ Icon "search" }}
+		<p>{{ .Root.L.T "globals.messages.noMatches" }}</p>
+		{{- if .ClearSearch }}
+			<a class="clear-search" href="{{ .ClearSearch }}">{{ .Root.L.T "globals.buttons.clearSearch" }}</a>
+		{{- end }}
+	</div>
+</td></tr>
+{{- end }}

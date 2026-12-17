@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/knadh/stuffbin"
 	"github.com/labstack/echo/v5"
@@ -23,6 +24,10 @@ func TestAdminLanguage(t *testing.T) {
 		t.Fatal(err)
 	}
 	app.initAdminLanguages()
+	zh := app.adminLanguages["zh-CN"].L
+	if got := initTplFuncs(zh, app.urlCfg)["NiceDate"].(func(any, ...bool) string)(time.Date(2026, 3, 4, 5, 6, 0, 0, time.Local), true); got != "2026-03-04 05:06" {
+		t.Errorf("中文叠加语言包的日期错误：%s", got)
+	}
 	public := pubTplRenderer{templates: template.Must(template.New("public").Parse(`{{.L.T "globals.terms.dashboard"}}{{define "admin-login"}}{{.L.T "globals.terms.dashboard"}}{{end}}`))}
 	renderer := adminTplRenderer{templates: template.Must(template.New("page").Parse(`{{.Lang}}|{{.ConfigJS.Lang}}|{{.L.T "globals.terms.dashboard"}}|<script>{{.I18nJS}}</script>|{{.SiteL.T "globals.buttons.subscribe"}}`))}
 	e := echo.New()
@@ -55,10 +60,10 @@ func TestAdminLanguage(t *testing.T) {
 			}
 		}
 	}
-	check("", "zh-CN", "仪表板")
+	check("", "zh-CN", "数据概览")
 	check("en", "en", "Dashboard")
-	check("fr", "zh-CN", "仪表板")
-	check("zh-CN", "zh-CN", "仪表板")
+	check("fr", "zh-CN", "数据概览")
+	check("zh-CN", "zh-CN", "数据概览")
 	c := e.NewContext(httptest.NewRequest("POST", "/admin/login", nil), httptest.NewRecorder())
 	for field, validate := range map[string]func(*echo.Context) error{"username": app.doLogin, "email": app.doFirstTimeSetup} {
 		want := app.adminLanguage(c).L.Ts("globals.messages.invalidFields", "name", "{globals.fields."+field+"}")

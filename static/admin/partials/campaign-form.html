@@ -8,14 +8,14 @@
 	<form @submit.prevent="{{ $submit }}">
 		<section>
 			<fieldset class="card">
-				<legend>{{ $root.L.Tc "globals.terms.campaign" 1 }}</legend>
+				<legend>{{ $root.L.T "campaigns.setup" }}</legend>
 				<label data-field>
-					{{ $root.L.T "globals.fields.name" }}
+					{{ $root.L.T "campaigns.internalName" }}
 					<input name="name" maxlength="200" x-model="form.name" :disabled="!canEdit" autofocus required />
 				</label>
 
 				<label data-field>
-					{{ $root.L.T "globals.fields.subject" }}
+					{{ $root.L.T "campaigns.inboxSubject" }}
 					<input name="subject" maxlength="5000" x-model="form.subject" :disabled="!canEdit" required />
 				</label>
 
@@ -28,6 +28,9 @@
 			<fieldset class="card">
 				<legend>{{ $root.L.T "globals.terms.lists" }}</legend>
 				{{ template "list-selector" dict "Root" $root "Model" "form.lists" "ListID" "campaign-lists" "Placeholder" "campaigns.sendToLists" "Disabled" "!canEdit" }}
+				{{- if $canManage }}
+				<small data-hint role="status" x-effect="if (form.status === 'draft' || form.status === 'scheduled') estimateAudience()" x-text="audienceHint"></small>
+				{{- end }}
 			</fieldset>
 
 			<fieldset class="card">
@@ -99,7 +102,7 @@
 		</section>
 		{{- if $isNew }}
 			<footer class="hstack justify-end mt-6">
-				<button type="submit" data-variant="primary" :disabled="isLoading('campaigns')" data-spinner="small" :aria-busy="isLoading('campaigns')">{{ $root.L.T "globals.buttons.continue" }}</button>
+				<button type="submit" data-variant="primary" :disabled="isLoading('campaigns')" data-spinner="small" :aria-busy="isLoading('campaigns')">{{ $root.L.T "campaigns.createDraft" }}</button>
 			</footer>
 		{{- end }}
 	</form>

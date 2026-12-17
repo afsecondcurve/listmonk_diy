@@ -47,7 +47,7 @@ export function toast(message, variant, duration) {
   window.alert(message);
 }
 
-export function confirm(message) {
+export function confirm(message, { focusCancel = false } = {}) {
   const tpl = document.getElementById('confirm-dialog-template');
   const fallback = message || i18n.t('globals.messages.confirm');
   if (!tpl) {
@@ -85,7 +85,7 @@ export function confirm(message) {
 
     document.body.appendChild(dialog);
     dialog.showModal();
-    btnOk.focus();
+    (focusCancel ? btnCancel : btnOk).focus();
   });
 }
 
@@ -126,7 +126,7 @@ export function formatNumber(value) {
   return new Intl.NumberFormat().format(value);
 }
 
-// Client-side equivalent of the server's NiceDate ("Mon, 02 Jan 2006").
+// 与服务端 NiceDate 保持一致，使用当前后台页面的语言。
 export function niceDate(iso, withTime = false, omitYear = false) {
   if (!iso) {
     return '';
@@ -134,6 +134,12 @@ export function niceDate(iso, withTime = false, omitYear = false) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) {
     return '';
+  }
+  if (globalThis.document?.documentElement?.lang === 'zh-CN') {
+    const pad = (n) => String(n).padStart(2, '0');
+    const year = omitYear ? '' : `${d.getFullYear()}-`;
+    const time = withTime ? ` ${pad(d.getHours())}:${pad(d.getMinutes())}` : '';
+    return `${year}${pad(d.getMonth() + 1)}-${pad(d.getDate())}${time}`;
   }
   const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

@@ -8,37 +8,27 @@
 		</li>
 
 		<li>
-			<details {{ ExpandNav $p "lists" }} name="sidebar-nav">
-				<summary>{{ Icon "list" }} {{ .L.T "globals.terms.lists" }}</summary>
-				<ul>
-					<li><a href="{{ URI "/admin/lists" }}" {{ IsNav $p "lists.all" }}>{{ .L.T "menu.allLists" }}</a></li>
-					<li><a href="{{ URI "/admin/lists" }}?status=archived" {{ IsNav $p "lists.archived" }}>{{ .L.T "globals.terms.archived" }}</a></li>
-					<li><a href="{{ URI "/admin/lists/analytics" }}?from={{ (now.AddDate 0 -3 0).Format "2006-01-02" }}" {{ IsNav $p "lists.analytics" }}>{{ .L.T "globals.terms.analytics" }}</a></li>
-					<li><a href="{{ URI "/admin/lists/forms" }}" {{ IsNav $p "lists.forms" }}>{{ .L.T "globals.terms.forms" }}</a></li>
-				</ul>
-			</details>
-		</li>
-
-		{{- if Can $u "subscribers:get" "subscribers:get_all" "subscribers:manage" "subscribers:import" "bounces:get" }}
-		<li>
-			<details {{ ExpandNav $p "subscribers" }} name="sidebar-nav">
-				<summary>{{ Icon "at-sign" }} {{ .L.T "globals.terms.subscribers" }}</summary>
+			<details {{ if hasPrefix "subscribers" $p }}open{{ else }}{{ ExpandNav $p "lists" }}{{ end }} name="sidebar-nav">
+				<summary>{{ Icon "users" }} {{ .L.T "menu.contacts" }}</summary>
 				<ul>
 					{{- if Can $u "subscribers:get" "subscribers:get_all" }}
 					<li><a href="{{ URI "/admin/subscribers" }}" {{ IsNav $p "subscribers.all" }}>{{ .L.T "menu.allSubscribers" }}</a></li>
 					{{- end }}
+					<li><a href="{{ URI "/admin/lists" }}" {{ IsNav $p "lists.all" }}>{{ .L.T "menu.allLists" }}</a></li>
+					<li><a href="{{ URI "/admin/lists" }}?status=archived" {{ IsNav $p "lists.archived" }}>{{ .L.T "globals.terms.archived" }}</a></li>
 					{{- if Can $u "subscribers:import" }}
-					<li><a href="{{ URI "/admin/subscribers/import" }}" {{ IsNav $p "subscribers.import" }}>{{ .L.T "globals.terms.import" }}</a></li>
+					<li><a href="{{ URI "/admin/subscribers/import" }}" {{ IsNav $p "subscribers.import" }}>{{ .L.T "import.title" }}</a></li>
 					{{- end }}
+					<li><a href="{{ URI "/admin/lists/forms" }}" {{ IsNav $p "lists.forms" }}>{{ .L.T "globals.terms.forms" }}</a></li>
 					{{- if Can $u "bounces:get" }}
 					<li><a href="{{ URI "/admin/subscribers/bounces" }}" {{ IsNav $p "subscribers.bounces" }}>{{ .L.T "globals.terms.bounces" }}</a></li>
 					{{- end }}
+					<li><a href="{{ URI "/admin/lists/analytics" }}?from={{ (now.AddDate 0 -3 0).Format "2006-01-02" }}" {{ IsNav $p "lists.analytics" }}>{{ .L.T "globals.terms.analytics" }}</a></li>
 				</ul>
 			</details>
 		</li>
-		{{- end }}
 
-		{{- if Can $u "campaigns:get" "campaigns:manage" "campaigns:get_analytics" "media:get" "templates:get" }}
+		{{- if Can $u "campaigns:get" "campaigns:get_all" "campaigns:manage" "campaigns:manage_all" "campaigns:get_analytics" "media:get" "media:manage" "templates:get" }}
 		<li>
 			<details {{ ExpandNav $p "campaigns" }} name="sidebar-nav">
 				<summary>{{ Icon "send" }} {{ .L.T "globals.terms.campaigns" }}</summary>
@@ -47,7 +37,7 @@
 					<li><a href="{{ URI "/admin/campaigns" }}" {{ IsNav $p "campaigns.all" }}>{{ .L.T "menu.allCampaigns" }}</a></li>
 					{{- end }}
 					{{- if Can $u "campaigns:manage" "campaigns:manage_all" }}
-					<li><a href="{{ URI "/admin/campaigns/new" }}" {{ IsNav $p "campaigns.new" }}>{{ .L.T "globals.buttons.createNew" }}</a></li>
+					<li><a href="{{ URI "/admin/campaigns/new" }}" {{ IsNav $p "campaigns.new" }}>{{ .L.T "campaigns.newCampaign" }}</a></li>
 					{{- end }}
 					{{- if Can $u "media:get" "media:manage" }}
 					<li><a href="{{ URI "/admin/campaigns/media" }}" {{ IsNav $p "campaigns.media" }}>{{ .L.T "globals.terms.media" }}</a></li>

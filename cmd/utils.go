@@ -159,10 +159,21 @@ func makeQuery(q url.Values, defaults map[string]string) url.Values {
 }
 
 // compactDate, given a date, omits the current year and returns a date/time string.
-func compactDate(t, now time.Time, format func(time.Time, string) string, withTime bool, omitYear ...bool) string {
+func compactDate(t, now time.Time, format func(time.Time, string) string, zh, withTime, omitYear bool) string {
 	t = t.In(now.Location())
+	showYear := t.Year() != now.Year() && !omitYear
+	if zh {
+		layout := "01-02"
+		if showYear {
+			layout = "2006-01-02"
+		}
+		if withTime {
+			layout += " 15:04"
+		}
+		return format(t, layout)
+	}
 	layout := "Mon, 2 Jan"
-	if t.Year() != now.Year() && !(len(omitYear) > 0 && omitYear[0]) {
+	if showYear {
 		layout += " 2006"
 	}
 	if withTime {
@@ -173,15 +184,21 @@ func compactDate(t, now time.Time, format func(time.Time, string) string, withTi
 
 // formatTimestamps takes 2 timestamps and returns an A - B formatted date
 // omitting shared components (same month etc.).
-func formatTimestamps(from, to, now time.Time, format func(time.Time, string) string) string {
+func formatTimestamps(from, to, now time.Time, format func(time.Time, string) string, zh bool) string {
 	from, to = from.In(now.Location()), to.In(now.Location())
 	if from.IsZero() || to.IsZero() || to.Before(from) {
 		return ""
 	}
 
 	endLayout := "Mon 02 Jan 2006"
+	if zh {
+		endLayout = "2006-01-02"
+	}
 	if from.Year() == to.Year() && from.YearDay() == to.YearDay() {
 		return from.Format("15:04") + " - " + to.Format("15:04") + "\n" + format(to, endLayout)
+	}
+	if zh {
+		return format(from, endLayout) + " - " + format(to, endLayout)
 	}
 
 	startLayout := "Mon 02"
