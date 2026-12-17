@@ -251,6 +251,7 @@
     "globals.fields.width": "宽度",
     "globals.messages.clickToCopy": "点击复制",
     "globals.messages.confirm": "你确定吗？",
+    "globals.messages.confirmLanguage": "切换语言将刷新页面，未保存的修改可能会丢失。继续切换吗？",
     "globals.messages.confirmDelete": "删除 {num} 个 {name}？",
     "globals.messages.confirmDeleteNamed": "删除 {name}",
     "globals.messages.confirmOverwriteContent": "这将覆盖所有内容。继续吗？",

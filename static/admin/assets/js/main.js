@@ -33,6 +33,28 @@ function setupAlpine() {
     niceDate: u.niceDate,
 
     theme: localStorage.getItem('theme') || 'auto',
+    hasEdits: false,
+
+    setLanguage(select) {
+      const lang = select.value;
+      if (lang === document.documentElement.lang) {
+        return;
+      }
+
+      select.value = document.documentElement.lang;
+      if (this.hasEdits && !window.confirm(i18n.t('globals.messages.confirmLanguage'))) {
+        return;
+      }
+      document.cookie = `lm_admin_lang=${encodeURIComponent(lang)}; Path=${select.dataset.cookiePath}; Max-Age=31536000; SameSite=Lax`;
+
+      // Navigate via GET rather than resubmitting a subscriber search POST.
+      // A fragment-only navigation would not fetch a new document.
+      if (window.location.hash) {
+        window.location.reload();
+      } else {
+        window.location.replace(window.location.href);
+      }
+    },
 
     setTheme(mode) {
       this.theme = mode;

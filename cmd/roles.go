@@ -66,7 +66,7 @@ func (a *App) ViewUserRoles(c *echo.Context) error {
 	}
 
 	data := rolesView{
-		adminView: newAdminView(c, a.i18n.T("users.userRoles"), "", "users.user-roles"),
+		adminView: newAdminView(c, a.adminLanguage(c).L.T("users.userRoles"), "", "users.user-roles"),
 		Type:      "user",
 		Roles:     rows,
 		Page:      models.NewPageProps(q, len(rows), 1, 0),
@@ -89,7 +89,7 @@ func (a *App) ViewListRoles(c *echo.Context) error {
 	}
 
 	data := rolesView{
-		adminView: newAdminView(c, a.i18n.T("users.listRoles"), "", "users.list-roles"),
+		adminView: newAdminView(c, a.adminLanguage(c).L.T("users.listRoles"), "", "users.list-roles"),
 		Type:      "list",
 		Roles:     rows,
 		Page:      models.NewPageProps(q, len(rows), 1, 0),
@@ -118,11 +118,11 @@ func (a *App) ViewUserRole(c *echo.Context) error {
 		return err
 	}
 
-	title := a.i18n.T("users.newUserRole")
+	title := a.adminLanguage(c).L.T("users.newUserRole")
 	if !isNew {
 		title = role.Name.String
 	}
-	title += " / " + a.i18n.T("users.userRoles")
+	title += " / " + a.adminLanguage(c).L.T("users.userRoles")
 
 	data := roleFormView{
 		adminView:  newAdminView(c, title, "", "users.user-roles"),
@@ -167,11 +167,11 @@ func (a *App) ViewListRole(c *echo.Context) error {
 		return err
 	}
 
-	title := a.i18n.T("users.newListRole")
+	title := a.adminLanguage(c).L.T("users.newListRole")
 	if !isNew {
 		title = role.Name.String
 	}
-	title += " / " + a.i18n.T("users.listRoles")
+	title += " / " + a.adminLanguage(c).L.T("users.listRoles")
 
 	data := roleFormView{
 		adminView: newAdminView(c, title, "", "users.list-roles"),

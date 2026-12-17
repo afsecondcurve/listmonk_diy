@@ -1071,9 +1071,14 @@ func initHTTPServer(cfg *Config, urlCfg *UrlConfig, i *i18n.I18n, fs stuffbin.Fi
 	if err != nil {
 		lo.Fatalf("error globbing nested admin templates: %v", err)
 	}
-	adminTpl, err := stuffbin.ParseTemplates(tplFuncs, fs, append(adminPaths, nestedPaths...)...)
+	// Template helpers such as NiceDate close over the locale at parse time.
+	adminTpl, err := stuffbin.ParseTemplates(initTplFuncs(app.adminLanguages["en"].L, urlCfg), fs, append(adminPaths, nestedPaths...)...)
 	if err != nil {
 		lo.Fatalf("error parsing admin templates: %v", err)
+	}
+	var zhTemplates *template.Template
+	if zh, ok := app.adminLanguages["zh-CN"]; ok {
+		zhTemplates = template.Must(adminTpl.Clone()).Funcs(initTplFuncs(zh.L, urlCfg))
 	}
 	srv.Renderer = &appTplRenderer{
 		PubRenderer: &pubTplRenderer{
@@ -1090,13 +1095,13 @@ func initHTTPServer(cfg *Config, urlCfg *UrlConfig, i *i18n.I18n, fs stuffbin.Fi
 		},
 		AdminRenderer: &adminTplRenderer{
 			templates:          adminTpl,
+			zhTemplates:        zhTemplates,
 			SiteName:           cfg.SiteName,
 			RootURL:            urlCfg.RootURL,
 			LogoURL:            urlCfg.LogoURL,
 			FaviconURL:         urlCfg.FaviconURL,
 			AssetVersion:       cfg.AssetVersion,
 			CustomAssetVersion: cfg.CustomAssetVersion,
-			Lang:               cfg.Lang,
 		},
 	}
 

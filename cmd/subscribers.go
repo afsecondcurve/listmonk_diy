@@ -147,7 +147,7 @@ func (a *App) ViewSubscribers(c *echo.Context) error {
 	}
 
 	data := subscribersView{
-		adminView:   newAdminView(c, a.i18n.T("globals.terms.subscribers"), "", "subscribers.all"),
+		adminView:   newAdminView(c, a.adminLanguage(c).L.T("globals.terms.subscribers"), "", "subscribers.all"),
 		Subscribers: subs,
 		Page:        props,
 		AllLists:    allLists,
@@ -165,7 +165,7 @@ func (a *App) ViewNewSubscriber(c *echo.Context) error {
 	}
 
 	data := subscriberView{
-		adminView: newAdminView(c, fmt.Sprintf("%s / %s", a.i18n.T("subscribers.newSubscriber"), a.i18n.T("globals.terms.subscribers")), "", "subscribers.all"),
+		adminView: newAdminView(c, fmt.Sprintf("%s / %s", a.adminLanguage(c).L.T("subscribers.newSubscriber"), a.adminLanguage(c).L.T("globals.terms.subscribers")), "", "subscribers.all"),
 		IsNew:     true,
 		AllLists:  allLists,
 	}
@@ -191,7 +191,7 @@ func (a *App) ViewSubscriber(c *echo.Context) error {
 	}
 
 	data := subscriberView{
-		adminView:  newAdminView(c, out.Email+" / "+a.i18n.T("globals.terms.subscribers"), "", "subscribers.all"),
+		adminView:  newAdminView(c, out.Email+" / "+a.adminLanguage(c).L.T("globals.terms.subscribers"), "", "subscribers.all"),
 		Tab:        tab,
 		Subscriber: out,
 		AllLists:   allLists,
@@ -224,7 +224,7 @@ func (a *App) ViewSubscriberBounces(c *echo.Context) error {
 	}
 
 	data := subscriberView{
-		adminView:  newAdminView(c, out.Email+" / "+a.i18n.T("globals.terms.subscribers"), "", "subscribers.all"),
+		adminView:  newAdminView(c, out.Email+" / "+a.adminLanguage(c).L.T("globals.terms.subscribers"), "", "subscribers.all"),
 		Tab:        "bounces",
 		Subscriber: out,
 		Bounces:    bounces,
@@ -248,7 +248,7 @@ func (a *App) ViewSubscriberInfo(c *echo.Context) error {
 	}
 
 	data := subscriberView{
-		adminView:  newAdminView(c, out.Email+" / "+a.i18n.T("globals.terms.subscribers"), "", "subscribers.all"),
+		adminView:  newAdminView(c, out.Email+" / "+a.adminLanguage(c).L.T("globals.terms.subscribers"), "", "subscribers.all"),
 		Tab:        "activity",
 		Subscriber: out,
 	}

@@ -135,7 +135,7 @@ func (a *App) ViewSettings(c *echo.Context) error {
 	}
 
 	data := settingsView{
-		adminView: newAdminView(c, a.i18n.T("globals.terms.settings"), "", "settings.all"),
+		adminView: newAdminView(c, a.adminLanguage(c).L.T("globals.terms.settings"), "", "settings.all"),
 		Settings:  s,
 		UserRoles: userRoles,
 		ListRoles: listRoles,
@@ -484,7 +484,7 @@ type logsView struct {
 // ViewLogs renders the HTML view for the application log viewer.
 func (a *App) ViewLogs(c *echo.Context) error {
 	data := logsView{
-		adminView: newAdminView(c, a.i18n.T("globals.terms.logs"), "", "settings.logs"),
+		adminView: newAdminView(c, a.adminLanguage(c).L.T("globals.terms.logs"), "", "settings.logs"),
 		Lines:     a.bufLog.Lines(),
 	}
 

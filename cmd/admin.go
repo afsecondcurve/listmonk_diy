@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/knadh/listmonk/internal/captcha"
+	"github.com/knadh/listmonk/internal/i18n"
 	"github.com/labstack/echo/v5"
 	null "gopkg.in/volatiletech/null.v6"
 )
@@ -97,9 +98,37 @@ func (a *App) makeServerConfig() (serverConfig, error) {
 	return out, nil
 }
 
-func (a *App) makeAdminJSI18n() json.RawMessage {
+type adminLocale struct {
+	code string
+	L    *i18n.I18n
+	js   json.RawMessage
+}
+
+func (a *App) initAdminLanguages() {
+	a.adminLanguages = make(map[string]adminLocale, 2)
+	for _, code := range []string{"en", "zh-CN"} {
+		l, _, err := getI18nLang(code, a.fs)
+		if err != nil {
+			a.log.Printf("loading admin language %s: %v", code, err)
+			continue
+		}
+		a.adminLanguages[code] = adminLocale{code: code, L: l, js: a.makeAdminJSI18n(l)}
+	}
+}
+
+func (a *App) adminLanguage(c *echo.Context) adminLocale {
+	if cookie, err := c.Cookie("lm_admin_lang"); err == nil && cookie.Value == "en" {
+		return a.adminLanguages["en"]
+	}
+	if zh, ok := a.adminLanguages["zh-CN"]; ok {
+		return zh
+	}
+	return a.adminLanguages["en"]
+}
+
+func (a *App) makeAdminJSI18n(l *i18n.I18n) json.RawMessage {
 	var lang map[string]string
-	if err := json.Unmarshal(a.i18n.JSON(), &lang); err != nil {
+	if err := json.Unmarshal(l.JSON(), &lang); err != nil {
 		return json.RawMessage("{}")
 	}
 

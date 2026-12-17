@@ -100,7 +100,7 @@ func (a *App) viewAnalytics(c *echo.Context, resource string) error {
 	}
 
 	data := analyticsView{
-		adminView:          newAdminView(c, a.i18n.T("globals.terms.analytics"), "", resource+".analytics"),
+		adminView:          newAdminView(c, a.adminLanguage(c).L.T("globals.terms.analytics"), "", resource+".analytics"),
 		Items:              items,
 		HasData:            len(items) > 0,
 		Resource:           resource,

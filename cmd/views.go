@@ -114,7 +114,7 @@ func (a *App) renderAdminError(c *echo.Context, err error) error {
 		return c.NoContent(status)
 	}
 
-	if err := a.renderAdminMessage(c, status, "Error", msg); err != nil {
+	if err := a.renderAdminMessage(c, status, a.adminLanguage(c).L.T("globals.terms.error"), msg); err != nil {
 		a.log.Println(err.Error())
 		// The template renderer itself failed!
 		if !response.Committed {

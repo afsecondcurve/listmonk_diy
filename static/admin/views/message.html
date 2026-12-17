@@ -1,6 +1,6 @@
 {{ define "admin-message" }}
 <!DOCTYPE html>
-<html>
+<html lang="{{ .Lang }}">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -15,7 +15,7 @@
         <article class="card col-6 offset-3">
         <header><h1>{{ .Data.Title }}</h1></header>
         <div>{{ .Data.Description }}</div>
-        <footer class="mt-6"><a class="button" href="{{ URI "/admin" }}">&larr; Dashboard</a></footer>
+        <footer class="mt-6"><a class="button" href="{{ URI "/admin" }}">&larr; {{ .L.T "globals.terms.dashboard" }}</a></footer>
         </article>
         </div>
     </main>

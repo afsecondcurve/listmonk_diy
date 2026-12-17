@@ -251,6 +251,7 @@
     "globals.fields.width": "Width",
     "globals.messages.clickToCopy": "Click to copy",
     "globals.messages.confirm": "Are you sure?",
+    "globals.messages.confirmLanguage": "Switching languages reloads this page. Unsaved changes may be lost. Continue?",
     "globals.messages.confirmDelete": "Delete {num} {name}?",
     "globals.messages.confirmDeleteNamed": "Delete {name}",
     "globals.messages.confirmOverwriteContent": "This will overwrite all content. Continue?",

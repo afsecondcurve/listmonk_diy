@@ -62,7 +62,7 @@ func (a *App) ViewMedia(c *echo.Context) error {
 
 	data := mediaView{
 		Tags:      tags,
-		adminView: newAdminView(c, a.i18n.T("globals.terms.media"), "", "campaigns.media"),
+		adminView: newAdminView(c, a.adminLanguage(c).L.T("globals.terms.media"), "", "campaigns.media"),
 		Media:     res,
 		Provider:  a.cfg.MediaUpload.Provider,
 		Page:      props,
@@ -85,7 +85,7 @@ func (a *App) ViewMediaFragment(c *echo.Context) error {
 
 	data := mediaView{
 		Tags:      tags,
-		adminView: newAdminView(c, a.i18n.T("globals.terms.media"), "", "campaigns.media"),
+		adminView: newAdminView(c, a.adminLanguage(c).L.T("globals.terms.media"), "", "campaigns.media"),
 		Media:     res,
 		Provider:  a.cfg.MediaUpload.Provider,
 		Page:      props,

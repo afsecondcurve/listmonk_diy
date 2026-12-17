@@ -84,7 +84,7 @@ func (a *App) ViewLists(c *echo.Context) error {
 	}
 
 	data := listsView{
-		adminView:        newAdminView(c, a.i18n.T("globals.terms.lists"), "", pageID),
+		adminView:        newAdminView(c, a.adminLanguage(c).L.T("globals.terms.lists"), "", pageID),
 		Lists:            lists,
 		Page:             props,
 		CacheSlowQueries: ko.Bool("app.cache_slow_queries"),
@@ -96,7 +96,7 @@ func (a *App) ViewLists(c *echo.Context) error {
 // ViewNewList renders the new list page.
 func (a *App) ViewNewList(c *echo.Context) error {
 	data := listView{
-		adminView: newAdminView(c, fmt.Sprintf("%s / %s", a.i18n.T("lists.newList"), a.i18n.T("globals.terms.lists")), "", "lists.all"),
+		adminView: newAdminView(c, fmt.Sprintf("%s / %s", a.adminLanguage(c).L.T("lists.newList"), a.adminLanguage(c).L.T("globals.terms.lists")), "", "lists.all"),
 		IsNew:     true,
 	}
 
@@ -124,7 +124,7 @@ func (a *App) ViewList(c *echo.Context) error {
 	}
 
 	data := listView{
-		adminView: newAdminView(c, list.Name+" / "+a.i18n.T("globals.terms.lists"), "", "lists.all"),
+		adminView: newAdminView(c, list.Name+" / "+a.adminLanguage(c).L.T("globals.terms.lists"), "", "lists.all"),
 		List:      list,
 		Tab:       tab,
 	}
@@ -170,7 +170,7 @@ func (a *App) ViewForms(c *echo.Context) error {
 		adminView
 		PublicLists []publicListForm
 	}{
-		adminView:   newAdminView(c, a.i18n.T("globals.terms.forms"), "", "lists.forms"),
+		adminView:   newAdminView(c, a.adminLanguage(c).L.T("globals.terms.forms"), "", "lists.forms"),
 		PublicLists: out,
 	}
 

@@ -20,6 +20,7 @@ globals.terms.year
 globals.fields.name
 globals.messages.copied
 globals.messages.confirm
+globals.messages.confirmLanguage
 globals.messages.confirmDelete
 globals.messages.created
 globals.messages.deleted

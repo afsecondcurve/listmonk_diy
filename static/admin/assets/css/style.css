@@ -579,6 +579,11 @@ body[data-sidebar-layout] {
         }
     }
 
+    .admin-language {
+        margin-inline: auto var(--space-2);
+        width: auto;
+    }
+
     .user-nav-button {
         padding-top: 0;
         padding-bottom: 0;

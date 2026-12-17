@@ -177,7 +177,7 @@ func (a *App) TwofaPage(c *echo.Context) error {
 
 	userID, ok := data.(int)
 	if !ok {
-		return a.renderTwofaPage(c, token, next, a.i18n.T("users.invalidRequest"))
+		return a.renderTwofaPage(c, token, next, a.adminLanguage(c).L.T("users.invalidRequest"))
 	}
 
 	// Process the 2FA verification POST request.
@@ -274,7 +274,7 @@ func (a *App) OIDCFinish(c *echo.Context) error {
 	// Verify that the request actually originated from the login request (which sets the nonce value).
 	nonce, err := c.Cookie("nonce")
 	if err != nil || nonce.Value == "" {
-		return a.renderLoginPage(c, echo.NewHTTPError(http.StatusUnauthorized, a.i18n.T("users.invalidRequest")))
+		return a.renderLoginPage(c, echo.NewHTTPError(http.StatusUnauthorized, a.adminLanguage(c).L.T("users.invalidRequest")))
 	}
 
 	// Get the PKCE code verifier set on the login request, if any, and clear it as it's single-use.
@@ -302,13 +302,13 @@ func (a *App) OIDCFinish(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusInternalServerError, a.i18n.T("globals.messages.internalError"))
 	}
 	if state.Nonce != nonce.Value {
-		return a.renderLoginPage(c, echo.NewHTTPError(http.StatusUnauthorized, a.i18n.T("users.invalidRequest")))
+		return a.renderLoginPage(c, echo.NewHTTPError(http.StatusUnauthorized, a.adminLanguage(c).L.T("users.invalidRequest")))
 	}
 
 	// Validate e-mail from the claim.
 	email := strings.TrimSpace(claims.Email)
 	if email == "" {
-		return a.renderLoginPage(c, errors.New(a.i18n.Ts("globals.messages.invalidFields", "name", "email")))
+		return a.renderLoginPage(c, errors.New(a.adminLanguage(c).L.Ts("globals.messages.invalidFields", "name", "email")))
 	}
 	em, err := mail.ParseAddress(email)
 	if err != nil {
@@ -335,7 +335,7 @@ func (a *App) OIDCFinish(c *echo.Context) error {
 
 	// Disallow disabled users from logging in via OIDC.
 	if user.Status != auth.UserStatusEnabled {
-		return a.renderLoginPage(c, echo.NewHTTPError(http.StatusForbidden, a.i18n.T("users.invalidLogin")))
+		return a.renderLoginPage(c, echo.NewHTTPError(http.StatusForbidden, a.adminLanguage(c).L.T("users.invalidLogin")))
 	}
 
 	// Sync the roles from claims.
@@ -376,7 +376,7 @@ func (a *App) ForgotPage(c *echo.Context) error {
 	}
 
 	// Render the forgot page.
-	out := forgotPasswordTpl{Title: a.i18n.T("users.forgotPassword")}
+	out := forgotPasswordTpl{Title: a.adminLanguage(c).L.T("users.forgotPassword")}
 	return c.Render(http.StatusOK, "admin-forgot-password", out)
 }
 
@@ -389,13 +389,13 @@ func (a *App) ResetPage(c *echo.Context) error {
 
 	// Validate token and email (don't delete it yet, as we may need it for POST).
 	if !tmptokens.Match(email, token, false) {
-		return c.Render(http.StatusBadRequest, tplMessage, makeMsgTpl(a.i18n.T("users.resetPassword"), "", a.i18n.T("users.invalidResetLink")))
+		return c.Render(http.StatusBadRequest, tplMessage, makeMsgTpl(a.adminLanguage(c).L.T("users.resetPassword"), "", a.adminLanguage(c).L.T("users.invalidResetLink")))
 	}
 
 	// Validate that the user exists.
 	_, err := a.core.GetUser(0, "", email)
 	if err != nil {
-		return c.Render(http.StatusBadRequest, tplMessage, makeMsgTpl(a.i18n.T("users.resetPassword"), "", a.i18n.T("users.invalidResetLink")))
+		return c.Render(http.StatusBadRequest, tplMessage, makeMsgTpl(a.adminLanguage(c).L.T("users.resetPassword"), "", a.adminLanguage(c).L.T("users.invalidResetLink")))
 	}
 
 	// Process the reset password request form with the new passwords.
@@ -447,7 +447,7 @@ func (a *App) renderLoginPage(c *echo.Context, loginErr error) error {
 	}
 
 	out := loginTpl{
-		Title:            a.i18n.T("globals.buttons.login"),
+		Title:            a.adminLanguage(c).L.T("globals.buttons.login"),
 		PasswordEnabled:  true,
 		OIDCProvider:     oidcProviderName,
 		OIDCProviderLogo: oidcLogo,
@@ -490,7 +490,7 @@ func (a *App) renderLoginSetupPage(c *echo.Context, loginErr error) error {
 	}
 
 	out := loginTpl{
-		Title:           a.i18n.T("globals.buttons.login"),
+		Title:           a.adminLanguage(c).L.T("globals.buttons.login"),
 		PasswordEnabled: true,
 		NextURI:         next,
 	}
@@ -559,11 +559,12 @@ func (a *App) doLogin(c *echo.Context) error {
 		}
 	}()
 
+	l := a.adminLanguage(c).L
 	if !strHasLen(username, 3, stdInputMaxLen) {
-		return echo.NewHTTPError(http.StatusBadRequest, a.i18n.Ts("globals.messages.invalidFields", "name", "username"))
+		return echo.NewHTTPError(http.StatusBadRequest, l.Ts("globals.messages.invalidFields", "name", "{globals.fields.username}"))
 	}
 	if !strHasLen(password, 8, stdInputMaxLen) {
-		return echo.NewHTTPError(http.StatusBadRequest, a.i18n.Ts("globals.messages.invalidFields", "name", "password"))
+		return echo.NewHTTPError(http.StatusBadRequest, l.Ts("globals.messages.invalidFields", "name", "{globals.fields.password}"))
 	}
 
 	// Limit login attempts per username within the configured window.
@@ -574,6 +575,9 @@ func (a *App) doLogin(c *echo.Context) error {
 	// Log the user in by fetching and verifying credentials from the DB.
 	user, err := a.core.LoginUser(username, password)
 	if err != nil {
+		if echo.StatusCode(err) == http.StatusForbidden {
+			return echo.NewHTTPError(http.StatusForbidden, l.T("users.invalidLogin"))
+		}
 		return err
 	}
 
@@ -618,17 +622,18 @@ func (a *App) doFirstTimeSetup(c *echo.Context) error {
 		password  = strings.TrimSpace(c.FormValue("password"))
 		password2 = strings.TrimSpace(c.FormValue("password2"))
 	)
+	l := a.adminLanguage(c).L
 	if !utils.ValidateEmail(email) {
-		return echo.NewHTTPError(http.StatusBadRequest, a.i18n.Ts("globals.messages.invalidFields", "name", "email"))
+		return echo.NewHTTPError(http.StatusBadRequest, l.Ts("globals.messages.invalidFields", "name", "{globals.fields.email}"))
 	}
 	if !strHasLen(username, 3, stdInputMaxLen) {
-		return echo.NewHTTPError(http.StatusBadRequest, a.i18n.Ts("globals.messages.invalidFields", "name", "username"))
+		return echo.NewHTTPError(http.StatusBadRequest, l.Ts("globals.messages.invalidFields", "name", "{globals.fields.username}"))
 	}
 	if !strHasLen(password, 8, stdInputMaxLen) {
-		return echo.NewHTTPError(http.StatusBadRequest, a.i18n.Ts("globals.messages.invalidFields", "name", "password"))
+		return echo.NewHTTPError(http.StatusBadRequest, l.Ts("globals.messages.invalidFields", "name", "{globals.fields.password}"))
 	}
 	if password != password2 {
-		return echo.NewHTTPError(http.StatusBadRequest, a.i18n.T("users.passwordMismatch"))
+		return echo.NewHTTPError(http.StatusBadRequest, l.T("users.passwordMismatch"))
 	}
 
 	// Create the default "Super Admin" with all permissions if it doesn't exist.
@@ -680,7 +685,7 @@ func (a *App) doFirstTimeSetup(c *echo.Context) error {
 // renderResetPasswordPage renders the reset password page.
 func (a *App) renderResetPasswordPage(c *echo.Context, token, email, errMsg string) error {
 	out := resetPasswordTpl{
-		Title: a.i18n.T("users.resetPassword"),
+		Title: a.adminLanguage(c).L.T("users.resetPassword"),
 		Token: token,
 		Email: email,
 		Error: errMsg,
@@ -696,18 +701,18 @@ func (a *App) doForgotPassword(c *echo.Context) error {
 
 	// Validate email format.
 	if !utils.ValidateEmail(email) {
-		return c.Render(http.StatusOK, tplMessage, makeMsgTpl(a.i18n.T("users.resetPassword"), "", a.i18n.T("users.resetLinkSent")))
+		return c.Render(http.StatusOK, tplMessage, makeMsgTpl(a.adminLanguage(c).L.T("users.resetPassword"), "", a.adminLanguage(c).L.T("users.resetLinkSent")))
 	}
 
 	// Get the user by email.
 	user, err := a.core.GetUser(0, "", email)
 	if err != nil {
-		return c.Render(http.StatusOK, tplMessage, makeMsgTpl(a.i18n.T("users.resetPassword"), "", a.i18n.T("users.resetLinkSent")))
+		return c.Render(http.StatusOK, tplMessage, makeMsgTpl(a.adminLanguage(c).L.T("users.resetPassword"), "", a.adminLanguage(c).L.T("users.resetLinkSent")))
 	}
 
 	// If the password login is disabled, do not proceed, but show success message to prevent email enumeration.
 	if !user.PasswordLogin {
-		return c.Render(http.StatusOK, tplMessage, makeMsgTpl(a.i18n.T("users.resetPassword"), "", a.i18n.T("users.resetLinkSent")))
+		return c.Render(http.StatusOK, tplMessage, makeMsgTpl(a.adminLanguage(c).L.T("users.resetPassword"), "", a.adminLanguage(c).L.T("users.resetLinkSent")))
 	}
 
 	// Generate a random token.
@@ -756,7 +761,7 @@ func (a *App) doForgotPassword(c *echo.Context) error {
 	}
 
 	// Show the success e-mail nonetheless to prevent e-mail enumeration.
-	return c.Render(http.StatusOK, tplMessage, makeMsgTpl(a.i18n.T("users.resetPassword"), "", a.i18n.T("users.resetLinkSent")))
+	return c.Render(http.StatusOK, tplMessage, makeMsgTpl(a.adminLanguage(c).L.T("users.resetPassword"), "", a.adminLanguage(c).L.T("users.resetLinkSent")))
 }
 
 // doResetPassword handles the reset password form submission.
@@ -768,26 +773,26 @@ func (a *App) doResetPassword(c *echo.Context, token, email string) error {
 
 	// Validate password.
 	if !strHasLen(password, 8, stdInputMaxLen) {
-		return a.renderResetPasswordPage(c, token, email, a.i18n.Ts("globals.messages.invalidFields", "name", "password"))
+		return a.renderResetPasswordPage(c, token, email, a.adminLanguage(c).L.Ts("globals.messages.invalidFields", "name", "password"))
 	}
 	if password != password2 {
-		return a.renderResetPasswordPage(c, token, email, a.i18n.T("users.passwordMismatch"))
+		return a.renderResetPasswordPage(c, token, email, a.adminLanguage(c).L.T("users.passwordMismatch"))
 	}
 
 	// Atomically consume only the matching token.
 	if !tmptokens.Match(email, token, true) {
-		return c.Render(http.StatusBadRequest, tplMessage, makeMsgTpl(a.i18n.T("users.resetPassword"), "", a.i18n.T("users.invalidResetLink")))
+		return c.Render(http.StatusBadRequest, tplMessage, makeMsgTpl(a.adminLanguage(c).L.T("users.resetPassword"), "", a.adminLanguage(c).L.T("users.invalidResetLink")))
 	}
 
 	// Get the user.
 	user, err := a.core.GetUser(0, "", email)
 	if err != nil {
-		return c.Render(http.StatusBadRequest, tplMessage, makeMsgTpl(a.i18n.T("users.resetPassword"), "", a.i18n.T("users.invalidResetLink")))
+		return c.Render(http.StatusBadRequest, tplMessage, makeMsgTpl(a.adminLanguage(c).L.T("users.resetPassword"), "", a.adminLanguage(c).L.T("users.invalidResetLink")))
 	}
 
 	// Password login is disabled for the user.
 	if !user.PasswordLogin {
-		return c.Render(http.StatusBadRequest, tplMessage, makeMsgTpl(a.i18n.T("users.resetPassword"), "", a.i18n.T("public.invalidFeature")))
+		return c.Render(http.StatusBadRequest, tplMessage, makeMsgTpl(a.adminLanguage(c).L.T("users.resetPassword"), "", a.adminLanguage(c).L.T("public.invalidFeature")))
 	}
 
 	user.Password = null.NewString(password, true)
@@ -807,7 +812,7 @@ func (a *App) doResetPassword(c *echo.Context, token, email string) error {
 // renderTwofaPage renders the 2FA verification page.
 func (a *App) renderTwofaPage(c *echo.Context, token, next, errMsg string) error {
 	out := twofaTpl{
-		Title:       a.i18n.T("users.twoFA"),
+		Title:       a.adminLanguage(c).L.T("users.twoFA"),
 		Description: "",
 		Token:       token,
 		NextURI:     next,
@@ -830,24 +835,24 @@ func (a *App) doTwofaVerify(c *echo.Context, token string, userID int, next stri
 
 	// Validate.
 	if !strHasLen(totpCode, 6, 6) {
-		return a.renderTwofaPage(c, token, next, a.i18n.T("globals.messages.invalidValue"))
+		return a.renderTwofaPage(c, token, next, a.adminLanguage(c).L.T("globals.messages.invalidValue"))
 	}
 
 	// Get the user.
 	user, err := a.core.GetUser(userID, "", "")
 	if err != nil {
-		return a.renderTwofaPage(c, token, next, a.i18n.T("users.invalidRequest"))
+		return a.renderTwofaPage(c, token, next, a.adminLanguage(c).L.T("users.invalidRequest"))
 	}
 
 	// Verify that TOTP is actually enabled for the user.
 	if user.TwofaType != models.TwofaTypeTOTP {
-		return a.renderTwofaPage(c, token, next, a.i18n.T("users.twoFANotEnabled"))
+		return a.renderTwofaPage(c, token, next, a.adminLanguage(c).L.T("users.twoFANotEnabled"))
 	}
 
 	// Verify the TOTP code.
 	valid := totp.Validate(totpCode, user.TwofaKey.String)
 	if !valid {
-		return a.renderTwofaPage(c, token, next, a.i18n.T("globals.messages.invalidValue"))
+		return a.renderTwofaPage(c, token, next, a.adminLanguage(c).L.T("globals.messages.invalidValue"))
 	}
 
 	// Invalidate the token atomically to prevent concurrency/replay.

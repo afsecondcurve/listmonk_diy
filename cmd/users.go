@@ -85,7 +85,7 @@ func (a *App) ViewUsers(c *echo.Context) error {
 	}
 
 	data := usersView{
-		adminView:  newAdminView(c, a.i18n.T("globals.terms.users"), "", "users.users"),
+		adminView:  newAdminView(c, a.adminLanguage(c).L.T("globals.terms.users"), "", "users.users"),
 		Type:       fType,
 		Status:     fStatus,
 		UserRoleID: fUserRole,
@@ -142,11 +142,11 @@ func (a *App) ViewUser(c *echo.Context) error {
 		}
 	}
 
-	title := a.i18n.T("users.newUser")
+	title := a.adminLanguage(c).L.T("users.newUser")
 	if !isNew {
 		title = user.Name
 	}
-	title = fmt.Sprintf("%s / %s", title, a.i18n.T("globals.terms.users"))
+	title = fmt.Sprintf("%s / %s", title, a.adminLanguage(c).L.T("globals.terms.users"))
 
 	data := userView{
 		adminView: newAdminView(c, title, "", "users.users"),
@@ -174,7 +174,7 @@ func (a *App) ViewProfile(c *echo.Context) error {
 	user.Password = null.String{}
 
 	data := profileView{
-		adminView: newAdminView(c, a.i18n.T("globals.terms.profile"), "", "globals.terms.profile"),
+		adminView: newAdminView(c, a.adminLanguage(c).L.T("globals.terms.profile"), "", "globals.terms.profile"),
 		User:      user,
 	}
 
@@ -548,13 +548,13 @@ func (a *App) VerifyEmail(c *echo.Context) error {
 		return c.Render(http.StatusOK, "verify-email", struct {
 			publicTpl
 			Token string
-		}{publicTpl: publicTpl{Title: a.i18n.T("users.verifyEmail")}, Token: c.QueryParam("token")})
+		}{publicTpl: publicTpl{Title: a.adminLanguage(c).L.T("users.verifyEmail")}, Token: c.QueryParam("token")})
 	}
 
 	// Verify the token.
 	data, err := tmptokens.Get("email-change:" + c.FormValue("token"))
 	if err != nil {
-		return c.Render(http.StatusBadRequest, tplMessage, makeMsgTpl(a.i18n.T("users.verifyEmail"), "", a.i18n.T("users.invalidRequest")))
+		return c.Render(http.StatusBadRequest, tplMessage, makeMsgTpl(a.adminLanguage(c).L.T("users.verifyEmail"), "", a.adminLanguage(c).L.T("users.invalidRequest")))
 	}
 
 	change, ok := data.(emailChange)
@@ -564,7 +564,7 @@ func (a *App) VerifyEmail(c *echo.Context) error {
 
 	// Verified. Update the user's e-mail.
 	if err := a.core.UpdateUserEmail(change.UserID, change.OldEmail, change.Email); err != nil {
-		return c.Render(http.StatusBadRequest, tplMessage, makeMsgTpl(a.i18n.T("users.verifyEmail"), "", a.i18n.T("users.invalidRequest")))
+		return c.Render(http.StatusBadRequest, tplMessage, makeMsgTpl(a.adminLanguage(c).L.T("users.verifyEmail"), "", a.adminLanguage(c).L.T("users.invalidRequest")))
 	}
 
 	// Kill all sessions except the current one.
@@ -572,7 +572,7 @@ func (a *App) VerifyEmail(c *echo.Context) error {
 		a.log.Printf("error destroying sessions after e-mail change for user_id=%d: %v", change.UserID, err)
 	}
 
-	return c.Render(http.StatusOK, tplMessage, makeMsgTpl(a.i18n.T("users.verifyEmail"), "", a.i18n.T("users.emailChanged")))
+	return c.Render(http.StatusOK, tplMessage, makeMsgTpl(a.adminLanguage(c).L.T("users.verifyEmail"), "", a.adminLanguage(c).L.T("users.emailChanged")))
 }
 
 // EnableTOTP enables TOTP 2FA for a user after verifying the code.

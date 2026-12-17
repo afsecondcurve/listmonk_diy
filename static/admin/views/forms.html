@@ -3,8 +3,15 @@
 {{ template "breadcrumbs" dict "Root" . "Current" .Data.Title "Parents" (list (dict "Label" (.L.T "globals.terms.lists") "URL" (URI "/admin/lists") "CanLink" true)) }}
 {{- $d := .Data -}}
 
-<script>const _lists = {{ ToJSON $d.PublicLists }};</script>
-<section class="forms" x-data="formsView(_lists)">
+<script>
+	const _lists = {{ ToJSON $d.PublicLists }};
+	const _formLabels = {
+		subscribe: {{ .SiteL.T "globals.buttons.subscribe" }},
+		email: {{ .SiteL.T "globals.fields.email" }},
+		name: {{ .SiteL.T "public.subName" }}
+	};
+</script>
+<section class="forms" x-data="formsView(_lists, _formLabels)">
 	<header class="row page-header">
 		<div class="col-4">
 			<h1 class="page-title">{{ .L.T "globals.terms.forms" }}</h1>

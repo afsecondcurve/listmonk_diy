@@ -110,7 +110,7 @@ func (a *App) ViewNewCampaign(c *echo.Context) error {
 	}
 
 	data := campaignView{
-		adminView:       newAdminView(c, a.i18n.T("campaigns.newCampaign")+" / "+a.i18n.T("globals.terms.campaigns"), "", "campaigns.new"),
+		adminView:       newAdminView(c, a.adminLanguage(c).L.T("campaigns.newCampaign")+" / "+a.adminLanguage(c).L.T("globals.terms.campaigns"), "", "campaigns.new"),
 		IsNew:           true,
 		Campaign:        models.Campaign{Type: models.CampaignTypeRegular, ContentType: models.CampaignContentTypeRichtext},
 		Templates:       tpls,
@@ -188,7 +188,7 @@ func (a *App) ViewCampaign(c *echo.Context) error {
 	}
 
 	data := campaignView{
-		adminView:  newAdminView(c, camp.Name+" / "+a.i18n.T("globals.terms.campaigns"), "", "campaigns.all"),
+		adminView:  newAdminView(c, camp.Name+" / "+a.adminLanguage(c).L.T("globals.terms.campaigns"), "", "campaigns.all"),
 		Campaign:   camp,
 		Templates:  tpls,
 		AllLists:   allLists,
@@ -241,7 +241,7 @@ func (a *App) ViewCampaigns(c *echo.Context) error {
 	}
 
 	data := campaignsView{
-		adminView: newAdminView(c, a.i18n.T("globals.terms.campaigns"), "", "campaigns.all"),
+		adminView: newAdminView(c, a.adminLanguage(c).L.T("globals.terms.campaigns"), "", "campaigns.all"),
 		Campaigns: camps,
 		Page:      props,
 	}

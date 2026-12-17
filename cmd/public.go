@@ -50,13 +50,13 @@ type pubTplRenderer struct {
 // adminTplRenderer wraps admin templates for echo.
 type adminTplRenderer struct {
 	templates          *template.Template
+	zhTemplates        *template.Template
 	SiteName           string
 	RootURL            string
 	LogoURL            string
 	FaviconURL         string
 	AssetVersion       string
 	CustomAssetVersion string
-	Lang               string
 }
 
 // appTplRenderer dispatches c.Render() calls to the appropriate template set.
@@ -68,6 +68,7 @@ type appTplRenderer struct {
 // tplData is the data container that is injected
 // into public templates for accessing data.
 type tplData struct {
+	Lang                string
 	SiteName            string
 	RootURL             string
 	LogoURL             string
@@ -95,6 +96,7 @@ type adminTplData struct {
 	ReqDuration        string
 	Data               any
 	L                  *i18n.I18n
+	SiteL              *i18n.I18n // Public-facing content generated in the admin UI.
 }
 
 type publicTpl struct {
@@ -160,7 +162,14 @@ func (t *pubTplRenderer) Render(c *echo.Context, w io.Writer, name string, data 
 		name = "admin-public-message"
 	}
 
+	app := c.Get("app").(*App)
+	lang, l := app.cfg.Lang, app.i18n
+	if strings.HasPrefix(name, "admin-") || name == "verify-email" {
+		locale := app.adminLanguage(c)
+		lang, l = locale.code, locale.L
+	}
 	return t.templates.ExecuteTemplate(w, name, tplData{
+		Lang:                lang,
 		SiteName:            t.SiteName,
 		RootURL:             t.RootURL,
 		LogoURL:             t.LogoURL,
@@ -171,7 +180,7 @@ func (t *pubTplRenderer) Render(c *echo.Context, w io.Writer, name string, data 
 		EnablePublicArchive: t.EnablePublicArchive,
 		IndividualTracking:  t.IndividualTracking,
 		Data:                data,
-		L:                   c.Get("app").(*App).i18n,
+		L:                   l,
 	})
 }
 
@@ -183,25 +192,33 @@ func (t *adminTplRenderer) Render(c *echo.Context, w io.Writer, name string, dat
 		return err
 	}
 
+	locale := app.adminLanguage(c)
+	configJS.Lang = locale.code
+
 	// Compute request duration.
 	var reqDuration string
 	if start, ok := c.Get("start_time").(time.Time); ok {
 		reqDuration = time.Since(start).Round(time.Microsecond).String()
 	}
 
-	return t.templates.ExecuteTemplate(w, name, adminTplData{
+	templates := t.templates
+	if locale.code == "zh-CN" && t.zhTemplates != nil {
+		templates = t.zhTemplates
+	}
+	return templates.ExecuteTemplate(w, name, adminTplData{
 		SiteName:           t.SiteName,
 		RootURL:            t.RootURL,
 		LogoURL:            t.LogoURL,
 		FaviconURL:         t.FaviconURL,
 		AssetVersion:       t.AssetVersion,
 		CustomAssetVersion: t.CustomAssetVersion,
-		Lang:               t.Lang,
+		Lang:               locale.code,
 		ConfigJS:           configJS,
-		I18nJS:             app.adminI18nJS,
+		I18nJS:             locale.js,
 		ReqDuration:        reqDuration,
 		Data:               data,
-		L:                  app.i18n,
+		L:                  locale.L,
+		SiteL:              app.i18n,
 	})
 }
 

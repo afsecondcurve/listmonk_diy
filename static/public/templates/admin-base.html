@@ -1,6 +1,6 @@
 {{ define "admin-public-header" }}
 <!DOCTYPE html>
-<html>
+<html lang="{{ .Lang }}">
 <head>
 	<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />	
 	<title>{{ .Data.Title }} - {{ .SiteName }}</title>
@@ -20,7 +20,7 @@
 	</script>
 
 	{{ if .EnablePublicArchive }}
-		<link rel="alternate" type="application/rss+xml" title="{{ L.T "public.archiveTitle" }} - {{ .SiteName }}"
+		<link rel="alternate" type="application/rss+xml" title="{{ .L.T "public.archiveTitle" }} - {{ .SiteName }}"
 			href="{{ .RootURL }}/archive.xml" />
 	{{ end }}
 
@@ -56,7 +56,7 @@
 	
 	<footer class="align-center text-light mt-6">
 		<small>
-		{{ L.T "public.poweredBy" }} <a target="_blank" rel="noreferrer" href="https://listmonk.app">listmonk</a>
+		{{ .L.T "public.poweredBy" }} <a target="_blank" rel="noreferrer" href="https://listmonk.app">listmonk</a>
 		</small>
 	</footer>
 	</div>
