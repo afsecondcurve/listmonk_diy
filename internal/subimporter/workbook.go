@@ -15,7 +15,6 @@ import (
 const (
 	workbookUpload   = 5 << 20
 	workbookExpanded = 32 << 20
-	workbookRows     = 5001 // 含首行表头；空行也占用行号。
 	workbookColumns  = 40
 )
 
@@ -79,11 +78,9 @@ func ReadWorkbook(src io.Reader) ([][]string, error) {
 	defer iter.Close()
 	var rows [][]string
 	// 共享字符串可能被反复引用，单独限制交给后续预览和导入的文本总量。
+	// 数据行数不设业务上限，只受 5 MiB 上传体积、32 MiB 解压/文本预算和 Excel 1048576 行格式上限约束。
 	textBudget := workbookExpanded
 	for iter.Next() {
-		if len(rows) >= workbookRows {
-			return nil, ErrWorkbookLimit
-		}
 		row, err := iter.Columns(excelize.Options{RawCellValue: true})
 		if err != nil {
 			return nil, ErrWorkbookInvalid
@@ -155,7 +152,7 @@ func checkWorkbookXML(part *zip.File) error {
 					if err != nil {
 						return ErrWorkbookInvalid
 					}
-					if x > workbookColumns || y > workbookRows {
+					if x > workbookColumns || y > excelize.TotalRows {
 						return ErrWorkbookLimit
 					}
 				}
@@ -170,7 +167,7 @@ func checkWorkbookXML(part *zip.File) error {
 					}
 				}
 			}
-			if next > workbookRows {
+			if next > excelize.TotalRows {
 				return ErrWorkbookLimit
 			}
 			row, col = next, 0

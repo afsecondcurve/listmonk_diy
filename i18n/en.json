@@ -177,7 +177,7 @@
     "workbook.lists": "Select lists",
     "workbook.preview": "Review",
     "workbook.done": "Import complete",
-    "workbook.limits": "First worksheet only, with headers in row 1. Up to 5 MiB (32 MiB expanded), 5,000 data rows and 40 columns.",
+    "workbook.limits": "First worksheet only, with headers in row 1. Up to 5 MiB (32 MiB expanded) and 40 columns; no row limit.",
     "workbook.policy": "Only new contacts are added. Existing addresses, subscriptions and blocklists are untouched. Single opt-in lists are immediately eligible; double opt-in remains unconfirmed. No email will be sent. This cannot be undone in one step.",
     "workbook.template": "Download Excel template",
     "workbook.fileError": "Choose a non-empty .xlsx file up to 5 MiB.",

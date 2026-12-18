@@ -3,6 +3,7 @@ package subimporter
 import (
 	"archive/zip"
 	"bytes"
+	"fmt"
 	"io"
 	"slices"
 	"strings"
@@ -116,15 +117,15 @@ func TestWorkbookSheet(t *testing.T) {
 	for _, tc := range []struct {
 		name, ref, formula string
 		want               error
+		wantRows           int
 	}{
-		{"boundary", "AN5001", "", nil},
-		{"row", "A5002", "", ErrWorkbookLimit},
-		{"column", "AO2", "", ErrWorkbookLimit},
-		{"sparse", "XFD2", "", ErrWorkbookLimit},
-		{"sparse dimension", "A2", "", ErrWorkbookLimit},
-		{"formula", "A2", "Sheet1", ErrWorkbookFormula},
-		{"formula on other sheet", "A2", "Other", ErrWorkbookFormula},
-		{"no header", "", "", ErrWorkbookInvalid},
+		{"no row limit", "AN6001", "", nil, 6001},
+		{"column", "AO2", "", ErrWorkbookLimit, 0},
+		{"sparse", "XFD2", "", ErrWorkbookLimit, 0},
+		{"sparse dimension", "A2", "", ErrWorkbookLimit, 0},
+		{"formula", "A2", "Sheet1", ErrWorkbookFormula, 0},
+		{"formula on other sheet", "A2", "Other", ErrWorkbookFormula, 0},
+		{"no header", "", "", ErrWorkbookInvalid, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := excelize.NewFile()
@@ -159,10 +160,34 @@ func TestWorkbookSheet(t *testing.T) {
 			if err != tc.want {
 				t.Fatalf("got %v, want %v", err, tc.want)
 			}
-			if err == nil && (len(rows) != 5001 || len(rows[1]) != 0 || rows[2][0] != "test@example.invalid" || len(rows[5000]) != 40 || rows[5000][39] != "=literal") {
-				t.Fatalf("unexpected first sheet data: %d rows", len(rows))
+			if err == nil {
+				last := tc.wantRows - 1
+				if len(rows) != tc.wantRows || len(rows[1]) != 0 || len(rows[2]) == 0 || rows[2][0] != "test@example.invalid" || len(rows[last]) != 40 || rows[last][39] != "=literal" {
+					t.Fatalf("unexpected first sheet data: %d rows", len(rows))
+				}
 			}
 		})
+	}
+}
+
+func TestWorkbookNoRowLimit(t *testing.T) {
+	f := excelize.NewFile()
+	if err := f.SetCellStr("Sheet1", "A1", "email"); err != nil {
+		t.Fatal(err)
+	}
+	const total = 6000
+	for row := 2; row <= total; row++ {
+		ref, err := excelize.CoordinatesToCellName(1, row)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.SetCellStr("Sheet1", ref, fmt.Sprintf("user%d@example.invalid", row)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := ReadWorkbook(bytes.NewReader(workbookBytes(t, f)))
+	if err != nil || len(rows) != total || rows[total-1][0] != fmt.Sprintf("user%d@example.invalid", total) {
+		t.Fatalf("rows=%d err=%v", len(rows), err)
 	}
 }
 

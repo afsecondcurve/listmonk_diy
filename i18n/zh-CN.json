@@ -177,7 +177,7 @@
     "workbook.lists": "选择列表",
     "workbook.preview": "预检",
     "workbook.done": "导入完成",
-    "workbook.limits": "仅导入首个工作表，第一行为表头。文件不超过 5 MiB，解压后不超过 32 MiB，最多 5,000 行数据、40 列。",
+    "workbook.limits": "仅导入首个工作表，第一行为表头。文件不超过 5 MiB，解压后不超过 32 MiB，最多 40 列，数据行数不限。",
     "workbook.policy": "仅新增联系人，已有邮箱一律跳过，不更改原资料、订阅和黑名单。直接订阅列表可立即用于营销，邮件确认列表保持未确认。本次不会发信，导入后不能一键撤销。",
     "workbook.template": "下载 Excel 模板",
     "workbook.fileError": "请选择不超过 5 MiB 的非空 .xlsx 文件。",
