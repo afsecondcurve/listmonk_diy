@@ -62,6 +62,7 @@ const DEFAULT_LINE = {
         ticks: {
           font: { size: 10 },
           color: chartThemeColor('muted-foreground'),
+          maxRotation: 0,
           callback(value) { return chartDate(this.getLabelForValue(value), window._analytics?.interval); },
         },
       },

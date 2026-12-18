@@ -3,7 +3,7 @@
 {{ $d := .Data }}{{ $f := $d.Filter }}{{ $base := URI "/admin/subscribers/quality" }}
 <section class="email-quality" data-base="{{ $base }}" data-error="{{ .L.T "quality.error" }}">
 	<header class="hstack justify-between page-header">
-		<h1 class="page-title">{{ .L.T "quality.title" }} ({{ FormatNumber $d.Page.Total }})</h1>
+		<h1 class="page-title">{{ .L.T "quality.title" }} <span>({{ FormatNumber $d.Page.Total }})</span></h1>
 		<div class="quality-links">
 		{{ if and $d.Page.Total (le $d.Page.Total 50000) }}
 		<a class="button outline" id="quality-export" href="{{ $d.Page.FilterURL (printf "%s/export" $base) }}">{{ .L.T "quality.export" }}</a>

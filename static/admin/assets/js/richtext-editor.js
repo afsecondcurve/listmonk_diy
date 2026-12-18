@@ -74,6 +74,8 @@ class RichtextEditor extends HTMLElement {
     if (disabled) {
       this.content.setAttribute('contenteditable', 'false');
       this.classList.add('is-disabled');
+      // 只读态也折叠溢出按钮，否则工具栏会被卡片裁切。
+      this.#setupOverflow();
     } else {
       this.initToolbar();
       this.initShortcuts();

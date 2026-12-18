@@ -114,7 +114,7 @@ export function lineChart(id, rows, comparison) {
         x: {
           grid: { display: false },
           border: { display: false },
-          ticks: { font: { size: 10 }, color: chartThemeColor('muted-foreground') },
+          ticks: { font: { size: 10 }, color: chartThemeColor('muted-foreground'), maxRotation: 0 },
         },
         y: { grid: { display: false }, border: { display: false }, ticks: { precision: 0 } },
       },

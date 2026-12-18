@@ -118,6 +118,9 @@ textarea.monospace {
 }
 
 table {
+    /* 表格里的日期、计数等数字等宽对齐，列与列之间更整齐。 */
+    font-variant-numeric: tabular-nums;
+
     th, td {
         padding: var(--space-3) var(--space-2);
         p {
@@ -136,11 +139,20 @@ table {
         }
     }
 
+    tbody tr {
+        transition: background-color var(--transition-fast);
+    }
+
     tbody tr:hover {
-        background-color: transparent;
+        background-color: var(--muted);
         td {
             border-bottom: 1px solid light-dark(#ccc, #3c4048);
         }
+    }
+
+    /* 批量勾选的行做浅色高亮，方便核对选中范围。 */
+    tbody tr:has(> td > input[type="checkbox"]:checked) {
+        background-color: var(--tone-blue-bg);
     }
 
     tbody tr:last-of-type,
@@ -155,11 +167,21 @@ table {
     border-color: var(--primary);
 
     &:not([data-variant="danger"]):not([data-variant="secondary"]) {
-        border-color: light-dark(#ddd, var(--input));
+        border-color: var(--input);
     }
 
     &:hover:not(:disabled):not([aria-disabled="true"]) {
         border-color: var(--faint-foreground);
+    }
+}
+
+/* 轮廓按钮与输入框统一使用 --input 描边色，避免按钮边框明显比表单控件淡。 */
+:is(.button, button).outline:not([data-variant="danger"]):not([data-variant="secondary"]) {
+    border-color: var(--input);
+
+    &:hover:not(:disabled):not([aria-disabled="true"]) {
+        border-color: var(--faint-foreground);
+        background-color: var(--accent);
     }
 }
 
@@ -205,6 +227,12 @@ ot-tabs:not(:defined) {
 [role="tablist"][data-variant="primary"] {
     margin-bottom: var(--space-6);
     background-color: light-dark(#ededee, var(--muted));
+}
+
+/* 标签较多（如联系人详情的 5 个标签）时在窄屏换行，避免横向溢出裁切。 */
+[role="tablist"] {
+    flex-wrap: wrap;
+    max-width: 100%;
 }
 
 /* Fieldset-style cards. */
@@ -477,6 +505,10 @@ td.stats {
     }
     fieldset {
         margin-block-end: 0;
+    }
+    /* 搜索字段标题与相邻下拉字段的 4px 间距保持一致，标签基线对齐。 */
+    > label {
+        margin-block-end: var(--space-1);
     }
 }
 
@@ -908,10 +940,20 @@ main {
 
 }
 
+/* 标题后的数量、版本号等次级信息（无 class 的 span）弱化，突出页面名称。 */
+.page-title > span:not([class]) {
+    color: var(--muted-foreground);
+    font-size: 0.88em;
+    font-weight: var(--font-medium);
+}
+
 .page-heading {
     flex-wrap: nowrap;
     max-width: 100%;
     overflow-x: auto;
+    /* 仅横向滚动：不加这行时 overflow-x:auto 会把 overflow-y 也变成 auto，
+       1px 的行高溢出会在标题右侧露出竖向滚动条灰块。 */
+    overflow-y: hidden;
 
     > * {
         flex-shrink: 0;
@@ -977,6 +1019,8 @@ td > .empty-state {
     .table-wrapper {
         margin: 0 calc(-1*var(--space-6));
         position: relative;
+        /* 宽表在容器内横向滚动，避免表格顶出卡片撑破整页（如客户回复 6 列表）。 */
+        overflow-x: auto;
 
         tr th:first-child,
         tr td:first-child {
@@ -1068,6 +1112,7 @@ td > .empty-state {
     .stat-value {
         font-size: var(--text-1);
         font-weight: var(--font-semibold);
+        font-variant-numeric: tabular-nums;
     }
 }
 
@@ -1248,6 +1293,14 @@ visual-editor {
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
+
+    /* 顶部的回复邮箱提示作为次要信息，弱化颜色。 */
+    > p {
+        margin: 0;
+        color: var(--muted-foreground);
+        font-size: var(--text-8);
+        line-height: 1.5;
+    }
 }
 
 .media-upload.media-upload:popover-open {
@@ -1604,6 +1657,11 @@ section.campaigns {
 
 /* Campaign editor */
 section.campaign {
+    /* 头部操作按钮组间距略收紧，1440px 宽下主操作“保存更改”可与其余按钮同行。 */
+    .page-header > .buttons {
+        gap: var(--space-2);
+    }
+
     ot-tabs {
         display: flex;
         flex-wrap: wrap;
@@ -1643,6 +1701,8 @@ section.campaign {
         }
         .editor-box {
             padding: 0;
+            /* fieldset 默认 min-width:min-content，会把富文本工具栏的宽度撑到网格列外。 */
+            min-width: 0;
         }
     }
 
@@ -2083,12 +2143,35 @@ section.users {
     .segment-saved { margin-block: var(--space-4); }
     .segment-saved a { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
     #segment-name { width: min(100%, 18rem); }
+    .segment-help {
+        display: flex; align-items: flex-start; gap: .5rem;
+        margin: 0 0 var(--space-4); padding: .65rem .85rem;
+        background: var(--tone-blue-bg); color: var(--tone-blue);
+        border-radius: .5rem; font-size: var(--text-7); line-height: 1.5;
+        svg { flex: none; width: 1.1rem; height: 1.1rem; }
+    }
+    .segment-group {
+        border: 0; border-top: 1px solid var(--border);
+        margin: 0; padding: var(--space-4) 0 0;
+        &:first-of-type { border-top: 0; padding-top: 0; }
+        legend {
+            padding: 0 .35rem .35rem; margin-left: -.35rem;
+            font-size: var(--text-7); font-weight: 600; color: var(--foreground);
+        }
+    }
     .segment-grid {
         display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: var(--space-4); align-items: end; margin-top: var(--space-4);
+        gap: var(--space-4); align-items: end; margin-top: var(--space-3);
         > label { min-width: 0; margin: 0; }
         @media (max-width: 1150px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         @media (max-width: 540px) { grid-template-columns: minmax(0, 1fr); }
+    }
+    [data-value][hidden] { display: none; }
+    .segment-actions {
+        display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
+        margin-top: var(--space-4); padding-top: var(--space-4);
+        border-top: 1px solid var(--border);
+        .segment-changed { margin: 0; font-size: var(--text-8); color: var(--tone-blue); }
     }
     td { overflow-wrap: anywhere; }
 }

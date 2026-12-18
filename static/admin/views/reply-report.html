@@ -5,7 +5,7 @@
 {{ template "breadcrumbs" dict "Root" . "Current" $d.Title "Parents" (list (dict "Label" (.L.T "globals.terms.subscribers") "URL" (URI "/admin/subscribers") "CanLink" true)) }}
 <section>
 	<header class="page-header">
-		<h1 class="page-title">{{ $d.Title }} ({{ $d.Page.Total }})</h1>
+		<h1 class="page-title">{{ $d.Title }} <span>({{ $d.Page.Total }})</span></h1>
 		<div class="hstack gap-3" style="flex-wrap:wrap">
 			{{ if $f.CampaignID }}<a href="{{ URI "/admin/campaigns" }}/{{ $f.CampaignID }}">{{ .L.Tc "globals.terms.campaign" 1 }} #{{ $f.CampaignID }}</a>{{ end }}
 			{{ if $f.SubscriberID }}<a href="{{ URI "/admin/subscribers" }}/{{ $f.SubscriberID }}">{{ .L.Tc "globals.terms.subscriber" 1 }} #{{ $f.SubscriberID }}</a>{{ end }}
@@ -26,7 +26,7 @@
 	{{ if $d.Rows }}
 	<div class="card page-content has-table">
 		<div class="table-wrapper">
-			<table style="overflow-wrap:anywhere">
+			<table style="overflow-wrap:anywhere;word-break:break-word">
 				<thead><tr>
 					<th>{{ .L.T "replies.received" }}</th><th>{{ .L.Tc "globals.terms.subscriber" 1 }}</th>
 					<th>{{ .L.Tc "globals.terms.campaign" 1 }}</th><th>{{ .L.T "replies.attempt" }}</th>

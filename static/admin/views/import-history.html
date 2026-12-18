@@ -5,7 +5,7 @@
 {{ template "breadcrumbs" dict "Root" . "Current" $d.Title "Parents" (list (dict "Label" (.L.T "globals.terms.subscribers") "URL" (URI "/admin/subscribers") "CanLink" ($d.Can "subscribers:get" "subscribers:get_all")) (dict "Label" (.L.T "import.title") "URL" $import "CanLink" true)) }}
 <section>
 	<header class="page-header">
-		<h1 class="page-title">{{ $d.Title }} ({{ $d.Page.Total }})</h1>
+		<h1 class="page-title">{{ $d.Title }} <span>({{ $d.Page.Total }})</span></h1>
 		<a href="{{ $import }}">{{ .L.T "import.title" }}</a>
 	</header>
 	<p class="text-light">{{ .L.T "importHistory.help" }}</p>

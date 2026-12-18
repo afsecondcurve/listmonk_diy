@@ -14,6 +14,18 @@ function showError(message) {
   alert.hidden = false;
 }
 
+const keyInput = filters.querySelector('input[name=key]');
+const valueField = filters.querySelector('[data-value]');
+const valueInput = filters.querySelector('input[name=value]');
+
+function syncValueField() {
+  const hasKey = !!keyInput.value.trim();
+  valueField.hidden = !hasKey;
+  if (!hasKey) { valueInput.value = ''; }
+}
+keyInput.addEventListener('input', syncValueField);
+syncValueField();
+
 filters.addEventListener('input', () => {
   changed.hidden = false;
   alert.hidden = true;
