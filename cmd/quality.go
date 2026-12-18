@@ -91,20 +91,85 @@ func (f qualityFilter) args() []any {
 	return []any{f.ListID, f.SubscriberID, f.JobID, f.Search, f.Kind, f.Status}
 }
 
-// 当前结果只取最近完成的一次。过期后恢复未检测，不沿用旧地址的结论；批次页展示当时的结果。
+// 页面、导出和检测共用范围和地址校验。批次保留当时的结果，但换址后不再展示。
+const qualityScope = `($1::int=0 OR EXISTS (SELECT FROM subscriber_lists sl WHERE sl.list_id=$1 AND sl.subscriber_id=s.id))
+ AND ($2::int=0 OR s.id=$2)
+ AND ($4::text='' OR strpos(lower(s.email),lower($4))>0 OR strpos(lower(s.name),lower($4))>0)`
+
+const qualityValid = `($3::bigint>0 OR i.expires_at>now()) AND i.email_hash=encode(sha256(convert_to(s.email,'UTF8')),'hex')`
+
 const qualitySQL = `WITH base AS (
  SELECT s.id,s.email,s.name,i.job_id,i.checked_at,i.expires_at,
- CASE WHEN i.email_hash=encode(sha256(convert_to(s.email,'UTF8')),'hex') AND ($3::bigint>0 OR i.expires_at>now()) THEN i.result END AS result
+ CASE WHEN ` + qualityValid + ` THEN i.result END AS result
  FROM subscribers s LEFT JOIN LATERAL (
  SELECT * FROM email_quality_items it WHERE it.subscriber_id=s.id AND
  (($3=0 AND it.checked_at IS NOT NULL) OR it.job_id=$3) ORDER BY it.job_id DESC LIMIT 1
  ) i ON true
- WHERE ($1::int=0 OR EXISTS (SELECT FROM subscriber_lists sl WHERE sl.list_id=$1 AND sl.subscriber_id=s.id))
- AND ($2::int=0 OR s.id=$2) AND ($3=0 OR i.job_id IS NOT NULL)
- AND ($4::text='' OR strpos(lower(s.email),lower($4))>0 OR strpos(lower(s.name),lower($4))>0)
+ WHERE ` + qualityScope + ` AND ($3=0 OR i.job_id IS NOT NULL)
 ), filtered AS (
  SELECT *,coalesce(result->>'quality','unchecked') AS status FROM base WHERE $5::text='' OR result->>$5='true'
 ), selected AS (SELECT * FROM filtered WHERE $6::text='' OR status=$6) `
+
+// 只排除有更新完成项的记录，使数据库可并行反连接，无需串行排序去重。
+// 必须在选出最新完成项后判断过期或换址，不能回退到更早的有效项。
+const qualityLatestCondition = `it.checked_at IS NOT NULL AND NOT EXISTS (
+   SELECT FROM email_quality_items newer WHERE newer.subscriber_id=it.subscriber_id
+   AND newer.checked_at IS NOT NULL AND newer.job_id>it.job_id
+ )`
+
+// 统计只聚合状态；只有当前页需要完整结果。单条语句保证两者使用同一快照。
+const qualityDefaultPageSQL = `WITH latest AS (
+ SELECT subscriber_id, email_hash, expires_at, result->>'quality' AS quality
+ FROM email_quality_items it WHERE ` + qualityLatestCondition + `
+), counts AS (
+ SELECT coalesce(CASE WHEN i.expires_at>now() THEN
+   CASE WHEN i.email_hash=encode(sha256(convert_to(s.email,'UTF8')),'hex') THEN i.quality END
+ END,'unchecked') AS status, count(*) AS n
+ FROM subscribers s LEFT JOIN latest i ON i.subscriber_id=s.id
+ GROUP BY 1
+), page AS (
+ SELECT s.id,s.email,s.name,i.job_id,i.checked_at,i.expires_at,
+   CASE WHEN i.expires_at>now() AND i.email_hash=encode(sha256(convert_to(s.email,'UTF8')),'hex') THEN i.result END AS result
+ FROM (SELECT id,email,name FROM subscribers ORDER BY id DESC LIMIT $1 OFFSET $2) s
+ LEFT JOIN LATERAL (
+   SELECT job_id,checked_at,expires_at,email_hash,result FROM email_quality_items
+   WHERE subscriber_id=s.id AND checked_at IS NOT NULL ORDER BY job_id DESC LIMIT 1
+ ) i ON true
+), details AS (
+ SELECT *,coalesce(result->>'quality','unchecked') AS status FROM page
+)
+SELECT coalesce(sum(n),0),coalesce(json_object_agg(status,n),'{}'),
+ coalesce((SELECT json_agg(details ORDER BY id DESC) FROM details),'[]') FROM counts`
+
+func (f qualityFilter) pageQuery(size int) (string, []any) {
+	offset := int64(f.Page-1) * int64(size)
+	if f == (qualityFilter{Page: f.Page}) {
+		return qualityDefaultPageSQL, []any{size, offset}
+	}
+	// 批次包含尚未检测的项；当前视图则要保留没有任何完成项的联系人。
+	join := `LEFT JOIN (SELECT * FROM email_quality_items it WHERE ` + qualityLatestCondition + `) i ON i.subscriber_id=s.id`
+	if f.JobID != 0 {
+		join = `JOIN email_quality_items i ON i.subscriber_id=s.id AND i.job_id=$3`
+	}
+	// 只共享两列主键和状态。状态筛选影响分页总数，不收窄其他状态的统计。
+	// 只在取页时排序。对全部候选预排序会让百万级统计产生大规模临时文件。
+	return `WITH filtered AS (
+ SELECT s.id,i.job_id,coalesce(CASE WHEN ` + qualityValid + ` THEN i.result->>'quality' END,'unchecked') AS status
+ FROM subscribers s ` + join + `
+ WHERE ` + qualityScope + ` AND ($5::text='' OR (i.result->>$5='true' AND ` + qualityValid + `))
+), counts AS (
+ SELECT status,count(*) n FROM filtered GROUP BY status
+), page AS (
+ SELECT id,job_id,status FROM filtered WHERE $6::text='' OR status=$6 ORDER BY id DESC LIMIT $7 OFFSET $8
+), details AS (
+ SELECT s.id,s.email,s.name,p.job_id,i.checked_at,i.expires_at,p.status,
+ CASE WHEN ` + qualityValid + ` THEN i.result END AS result
+ FROM page p JOIN subscribers s ON s.id=p.id
+ LEFT JOIN email_quality_items i ON i.job_id=p.job_id AND i.subscriber_id=p.id
+)
+SELECT coalesce(sum(n) FILTER (WHERE $6='' OR status=$6),0),coalesce(json_object_agg(status,n),'{}'),
+ coalesce((SELECT json_agg(details ORDER BY id DESC) FROM details),'[]') FROM counts`, append(f.args(), size, offset)
+}
 
 type qualityDetails struct {
 	Quality, DNS, Suggestion string
@@ -197,8 +262,8 @@ func (a *App) ViewQuality(c *echo.Context) error {
 	const pageSize = 20
 	var counts, rows []byte
 	var total int
-	err = a.db.QueryRowContext(ctx, qualitySQL+`, page AS (SELECT * FROM selected ORDER BY id DESC LIMIT $7 OFFSET $8)
- SELECT (SELECT count(*) FROM selected),coalesce((SELECT json_object_agg(status,n) FROM (SELECT status,count(*) n FROM filtered GROUP BY status)x),'{}'),coalesce((SELECT json_agg(page ORDER BY id DESC) FROM page),'[]')`, append(f.args(), pageSize, int64(f.Page-1)*pageSize)...).Scan(&total, &counts, &rows)
+	query, args := f.pageQuery(pageSize)
+	err = a.db.QueryRowContext(ctx, query, args...).Scan(&total, &counts, &rows)
 	if err != nil || json.Unmarshal(counts, &d.Counts) != nil || json.Unmarshal(rows, &d.Rows) != nil {
 		return qualityError(a, c)
 	}

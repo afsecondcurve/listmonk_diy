@@ -183,6 +183,11 @@ CREATE TABLE IF NOT EXISTS campaign_deliveries (
 CREATE INDEX IF NOT EXISTS idx_campaign_deliveries_status ON campaign_deliveries (campaign_id, status, subscriber_id);
 CREATE INDEX IF NOT EXISTS idx_campaign_deliveries_subscriber ON campaign_deliveries (subscriber_id);
 
+-- 发送记录按字面子串搜索；表达式须与查询的大小写归一化一致。
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE INDEX IF NOT EXISTS idx_subscribers_email_trgm ON subscribers USING gin (lower(email) gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS idx_deliveries_message_trgm ON campaign_deliveries USING gin (lower(message_id) gin_trgm_ops);
+
 DROP TABLE IF EXISTS campaign_views CASCADE;
 CREATE TABLE campaign_views (
     id               BIGSERIAL PRIMARY KEY,

@@ -287,6 +287,14 @@ DELETE FROM subscriber_lists
 -- Partial and RAW queries used to construct arbitrary subscriber
 -- queries for segmentation follow.
 
+-- name: query-subscribers-filtered
+-- raw: true
+-- 普通分页与精确总数共用此范围。名单或订阅状态限制走原查询，误传时不返回任何联系人。
+SELECT subscribers.id FROM subscribers
+WHERE CARDINALITY($1::INT[]) = 0 AND $2 = ''
+AND ($3 = '' OR name ~* ('***=' || $3) OR email ~* ('***=' || $3))
+AND ($4 = '' OR subscribers.status = $4::subscriber_status);
+
 -- name: query-subscribers
 -- raw: true
 -- Unprepared statement for issuring arbitrary WHERE conditions for

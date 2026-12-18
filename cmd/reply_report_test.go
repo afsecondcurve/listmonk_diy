@@ -105,6 +105,23 @@ func TestReplyReportTemplates(t *testing.T) {
 	}
 }
 
+func TestReplyReportPagesBeforeDetailLookups(t *testing.T) {
+	before, after, ok := strings.Cut(replyRowsSQL, "LIMIT $4 OFFSET $5")
+	if !ok {
+		t.Fatal("missing reply pagination")
+	}
+	for _, join := range []string{"JOIN campaign_deliveries", "JOIN subscribers", "JOIN campaigns"} {
+		if strings.Contains(before, join) || !strings.Contains(after, join) {
+			t.Errorf("%s must only load the requested page", join)
+		}
+	}
+	for _, scope := range []string{"m.user_id=$1", "r.original_id=a.message_id", "r.mailbox_id=m.id", "a.campaign_id=$2", "a.subscriber_id=$3", "count(*) OVER()", "ORDER BY r.received_at DESC,r.id DESC"} {
+		if !strings.Contains(before, scope) {
+			t.Errorf("missing before paging: %s", scope)
+		}
+	}
+}
+
 func TestReplyReportScope(t *testing.T) {
 	dsn := os.Getenv("LISTMONK_AUDIENCE_TEST_DSN")
 	if dsn == "" {

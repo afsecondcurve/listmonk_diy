@@ -73,21 +73,28 @@ type replyReportView struct {
 // 同一个投递可能重试并更换邮箱。历史尝试的回复仍在列表内，只有与已接受记录
 // 的消息标识一致的尝试参与回复率。即便超级管理员也不能跨邮箱所有者查询。
 const replyScopeSQL = ` FROM reply_attempts a
- JOIN user_reply_mailboxes m ON m.id=a.mailbox_id AND m.user_id=$1
- JOIN campaign_deliveries d ON d.campaign_id=a.campaign_id AND d.subscriber_id=a.subscriber_id `
+ JOIN user_reply_mailboxes m ON m.id=a.mailbox_id AND m.user_id=$1 `
+const replyDeliverySQL = ` JOIN campaign_deliveries d ON d.campaign_id=a.campaign_id AND d.subscriber_id=a.subscriber_id `
 const replyAcceptedSQL = `(d.status='accepted' AND d.message_id=a.message_id)`
 const replySummarySQL = `SELECT count(DISTINCT a.subscriber_id) FILTER (WHERE ` + replyAcceptedSQL + `) AS accepted,
  count(DISTINCT a.subscriber_id) FILTER (WHERE ` + replyAcceptedSQL + ` AND r.kind='human') AS people,
- count(*) FILTER (WHERE r.kind='human') AS human, count(*) FILTER (WHERE r.kind='auto') AS auto` + replyScopeSQL + `
+ count(*) FILTER (WHERE r.kind='human') AS human, count(*) FILTER (WHERE r.kind='auto') AS auto` + replyScopeSQL + replyDeliverySQL + `
  LEFT JOIN campaign_replies r ON r.original_id=a.message_id AND r.mailbox_id=m.id
  WHERE a.campaign_id=$2 AND ($3::int=0 OR a.subscriber_id=$3)`
-const replyRowsSQL = `SELECT a.campaign_id AS campaignid,a.subscriber_id AS subscriberid,c.name AS campaign,
- s.email,m.email AS mailbox,a.attempt,a.sent_at AS sent,r.kind,r.subject,r.received_at AS received,
- ` + replyAcceptedSQL + ` AS accepted,count(*) OVER() AS matches` + replyScopeSQL + `
+
+// 尝试通过外键唯一关联投递、任务和联系人。先按本人邮箱和筛选条件统计并分页，
+// 只为当前页读取这三张表，避免为全部匹配回复逐条查投递状态和联系人。
+const replyRowsSQL = `WITH page AS (
+ SELECT a.campaign_id,a.subscriber_id,a.message_id,m.email AS mailbox,a.attempt,a.sent_at,
+ r.kind,r.subject,r.received_at,r.id,count(*) OVER() AS matches` + replyScopeSQL + `
  JOIN campaign_replies r ON r.original_id=a.message_id AND r.mailbox_id=m.id
- JOIN campaigns c ON c.id=a.campaign_id JOIN subscribers s ON s.id=a.subscriber_id
  WHERE ($2::int=0 OR a.campaign_id=$2) AND ($3::int=0 OR a.subscriber_id=$3)
- ORDER BY r.received_at DESC,r.id DESC LIMIT $4 OFFSET $5`
+ ORDER BY r.received_at DESC,r.id DESC LIMIT $4 OFFSET $5)
+ SELECT a.campaign_id AS campaignid,a.subscriber_id AS subscriberid,c.name AS campaign,
+ s.email,a.mailbox,a.attempt,a.sent_at AS sent,a.kind,a.subject,a.received_at AS received,
+ ` + replyAcceptedSQL + ` AS accepted,a.matches FROM page a` + replyDeliverySQL + `
+ JOIN campaigns c ON c.id=a.campaign_id JOIN subscribers s ON s.id=a.subscriber_id
+ ORDER BY a.received_at DESC,a.id DESC`
 
 func (a *App) replyReportError(c *echo.Context, err error) error {
 	a.log.Printf("load reply report: %T", err)

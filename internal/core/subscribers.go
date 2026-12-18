@@ -136,9 +136,8 @@ func (c *Core) QuerySubscribers(searchStr, queryExp string, listIDs []int, subSt
 	// Handle the special "none" subscription status for orphan subscribers.
 	cond, subStatus = models.ApplyOrphanFilter(cond, subStatus)
 
-	// stmt is the raw SQL query.
-	stmt := strings.ReplaceAll(c.q.QuerySubscribers, "%query%", cond)
-	stmt = strings.ReplaceAll(stmt, "%order%", orderBy+" "+order)
+	stmt, countStmt := c.subscriberPageStatements(cond, orderBy+" "+order,
+		queryExp == "" && limit > 0, listIDs, subStatus, searchStr == "" && subscriberStatus == "")
 
 	// Validate the tables used in the query.
 	if err := validateQueryTables(context.Background(), c.db, stmt, allowedSubQueryTables, pq.Array(listIDs), subStatus, searchStr, offset, limit, subscriberStatus); err != nil {
@@ -149,7 +148,7 @@ func (c *Core) QuerySubscribers(searchStr, queryExp string, listIDs []int, subSt
 
 	// Create a readonly transaction that just does COUNT() to obtain the count of results
 	// and to ensure that the arbitrary query is indeed readonly.
-	total, err := c.getSubscriberCount(searchStr, cond, subStatus, subscriberStatus, listIDs)
+	total, err := c.getSubscriberCount(searchStr, countStmt, subStatus, subscriberStatus, listIDs)
 	if err != nil {
 		c.log.Printf("error getting subscriber count: %v", err)
 		return nil, 0, err
@@ -606,24 +605,34 @@ func (c *Core) DeleteBlocklistedSubscribers() (int, error) {
 	return int(n), nil
 }
 
-func (c *Core) getSubscriberCount(searchStr, queryExp, subStatus, subscriberStatus string, listIDs []int) (int, error) {
-	// If there's no condition, it's a "get all" call which can probably be optionally pulled from cache.
-	// The cached stats don't track the subscriber status, so skip the cache when there's a query filter.
-	if queryExp == "" && subscriberStatus == "" {
-		_ = c.refreshCache(matListSubStats, false)
-
-		total := 0
-		if err := c.q.QuerySubscribersCountAll.Get(&total, pq.Array(listIDs), subStatus); err != nil {
-			return 0, echo.NewHTTPError(http.StatusInternalServerError,
-				c.i18n.Ts("globals.messages.errorFetching", "name", "{globals.terms.subscribers}", "error", pqErrMsg(err)))
-		}
-
-		return total, nil
+func (c *Core) subscriberPageStatements(cond, order string, paginated bool, listIDs []int, subStatus string, unfiltered bool) (string, string) {
+	// 高级 SQL 可能直接引用 subscriber_lists；保留原 JOIN 作用域及全量查询方式。
+	if !paginated || len(listIDs) > 0 || subStatus != "" || cond != "TRUE" {
+		page := strings.ReplaceAll(c.q.QuerySubscribers, "%query%", cond)
+		return strings.ReplaceAll(page, "%order%", order), strings.ReplaceAll(c.q.QuerySubscribersCount, "%query%", cond)
 	}
 
+	// 普通分页先跳过 ID，再取当前页详情。排序字段相同时按 ID 排序，确保跨页稳定。
+	if !strings.HasPrefix(order, "subscribers.id ") {
+		order += ", subscribers.id"
+	}
+	filtered := strings.TrimSuffix(strings.TrimSpace(c.q.QuerySubscribersFiltered), ";")
+	// 无筛选时只需扫描窄索引。保留子查询边界，避免并行聚合启动成本；搜索仍允许并行。
+	countIDs := filtered
+	if unfiltered {
+		countIDs += " OFFSET 0"
+	}
+	count := "SELECT COUNT(*) FROM (" + countIDs + ") matched"
+	// 计数参数 $4 在分页查询中由偏移量占用，联系人状态改用 $6。
+	ids := strings.ReplaceAll(filtered, "$4", "$6")
+	page := "SELECT subscribers.* FROM (" + ids + " ORDER BY " + order + " OFFSET $4 LIMIT $5) page" +
+		" JOIN subscribers ON subscribers.id = page.id ORDER BY " + order
+	return page, count
+}
+
+func (c *Core) getSubscriberCount(searchStr, stmt, subStatus, subscriberStatus string, listIDs []int) (int, error) {
 	// Create a readonly transaction that just does COUNT() to obtain the count of results
 	// and to ensure that the arbitrary query is indeed readonly.
-	stmt := strings.ReplaceAll(c.q.QuerySubscribersCount, "%query%", queryExp)
 	tx, err := c.db.BeginTxx(context.Background(), &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		c.log.Printf("error preparing subscriber query: %v", err)
