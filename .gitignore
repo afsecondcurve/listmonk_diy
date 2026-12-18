@@ -4,10 +4,12 @@ static/admin/assets/js/email-builder/dist/
 docs/site/public/
 scripts/.icons/
 .vscode/
+.workbuddy
 
 config.toml
 docker-compose.override.yml
 node_modules
 listmonk
+listmonk_bench_bin
 dist/*
 uploads/

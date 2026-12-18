@@ -1,14 +1,21 @@
 # Try to get the commit hash from 1) git 2) the VERSION file 3) fallback.
-LAST_COMMIT := $(or $(shell git rev-parse --short HEAD 2> /dev/null),$(shell head -n 1 VERSION | grep -oP -m 1 "^[a-z0-9]+$$"),"")
+# 使用 POSIX sed，避免 macOS 自带 BSD grep 不支持 -P 导致报错。
+LAST_COMMIT := $(or $(shell git rev-parse --short HEAD 2> /dev/null),$(shell [ -f VERSION ] && head -n 1 VERSION | sed -n 's/^\([a-z0-9][a-z0-9]*\).*/\1/p' 2> /dev/null),"")
+LAST_COMMIT := $(strip $(LAST_COMMIT))
 
 # Try to get the semver from 1) git 2) the VERSION file 3) fallback.
-VERSION := $(or $(LISTMONK_VERSION),$(shell git describe --tags --abbrev=0 2> /dev/null),$(shell grep -oP 'tag: \Kv\d+\.\d+\.\d+(-[a-zA-Z0-9.-]+)?' VERSION),"v0.0.0")
+VERSION := $(or $(LISTMONK_VERSION),$(shell git describe --tags --abbrev=0 2> /dev/null),$(shell [ -f VERSION ] && sed -n 's/.*tag: \(v[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\(-[a-zA-Z0-9.-]*\)\{0,1\}\).*/\1/p' VERSION | head -n 1 2> /dev/null),"v0.0.0")
+VERSION := $(strip $(VERSION))
 
-BUILDDATE := $(if $(SOURCE_DATE_EPOCH),$(shell date -u -d @$(SOURCE_DATE_EPOCH) +"%Y-%m-%dT%H:%M:%S%z"),$(shell date -u +"%Y-%m-%dT%H:%M:%S%z"))
+BUILDDATE := $(if $(SOURCE_DATE_EPOCH),$(shell date -u -d @$(SOURCE_DATE_EPOCH) +"%Y-%m-%dT%H:%M:%S%z" 2> /dev/null || date -u -r "$(SOURCE_DATE_EPOCH)" +"%Y-%m-%dT%H:%M:%S%z"),$(shell date -u +"%Y-%m-%dT%H:%M:%S%z"))
 BUILDSTR := ${VERSION} (\#${LAST_COMMIT} $(BUILDDATE))
 
 GOPATH ?= $(HOME)/go
 STUFFBIN ?= $(GOPATH)/bin/stuffbin
+
+# stuffbin 是构建期宿主机工具，交叉编译目标平台时必须始终按宿主机平台安装。
+HOST_GOOS := $(shell go env GOHOSTOS)
+HOST_GOARCH := $(shell go env GOHOSTARCH)
 
 # SSR admin frontend (built from static/admin/assets -> static/admin/dist).
 FRONTEND = static/admin
@@ -54,7 +61,7 @@ SRC := $(shell find . -type f -name "*.go")
 build: $(BIN)
 
 $(STUFFBIN):
-	go install github.com/knadh/stuffbin/...
+	GOOS=$(HOST_GOOS) GOARCH=$(HOST_GOARCH) go install github.com/knadh/stuffbin/...
 
 # Hack to always trigger Go build so that changes to version/build linker flags are picked up.
 .PHONY: FORCE
