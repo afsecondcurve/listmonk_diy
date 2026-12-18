@@ -5,7 +5,7 @@ import {
   i18n,
 } from '../main.js';
 import * as u from '../utils.js';
-import { getAudience, confirmAudience } from '../campaign-audience.js';
+import { getAudience, confirmAudience, splitReplyHeaders, isEmailMessenger } from '../campaign-audience.js';
 
 function component() {
   return {
@@ -88,7 +88,9 @@ function component() {
         body: c.body,
         body_source: c.body_source,
         altbody: c.altbody,
-        headers: c.headers,
+        // 复制时不继承来源任务的回复地址，邮件通道改用复制者的默认配置。
+        headers: splitReplyHeaders(c.headers).headers,
+        reply_mailbox_id: isEmailMessenger(c.messenger) ? -2 : undefined,
         attribs: c.attribs,
         archive: c.archive,
         archive_template_id: c.archive_template_id,
@@ -100,7 +102,7 @@ function component() {
       }
 
       const d = await api('campaigns', '/campaigns', 'POST', data);
-      u.redirect(`/admin/campaigns/${d.id}`, { message: i18n.ts('globals.messages.created', { name: d.name }) });
+      u.redirect(`${urls.admin}/campaigns/${d.id}`, { message: i18n.ts('globals.messages.created', { name: d.name }) });
     },
 
     async onDelete(id, name) {

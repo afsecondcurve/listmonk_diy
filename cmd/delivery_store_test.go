@@ -3,11 +3,28 @@ package main
 import (
 	"database/sql"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/knadh/goyesql/v2"
 	"github.com/lib/pq"
 )
+
+const replyAttemptFixtures = `
+ ALTER TABLE campaigns ADD COLUMN headers jsonb DEFAULT '[]', ADD COLUMN reply_mailbox_id int;
+ CREATE TEMP TABLE user_reply_mailboxes(id int PRIMARY KEY,user_id int,email text);
+ INSERT INTO user_reply_mailboxes VALUES(2,101,'team@audit.invalid'),(3,102,'team@audit.invalid');
+ CREATE TEMP TABLE reply_attempts(message_id text PRIMARY KEY,mailbox_id int,campaign_id int,subscriber_id int,recipient_hash text,attempt int,sent_at timestamptz default now());`
+
+func TestDeliveryClaimRecordsReplies(t *testing.T) {
+	q, err := goyesql.ParseFile("../queries/campaigns.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(q["claim-delivery"].Query, "INSERT INTO reply_attempts") {
+		t.Fatal("claim does not record message identity")
+	}
+}
 
 // 只在显式指定的测试库中，用事务临时表模拟崩溃前后的持久状态。
 func TestDeliveryStore(t *testing.T) {
@@ -49,11 +66,12 @@ func TestDeliveryStore(t *testing.T) {
 	CREATE TEMP TABLE campaign_lists(campaign_id int,list_id int);
 	CREATE TEMP TABLE subscribers(id int,status text,email text);
 	CREATE TEMP TABLE subscriber_lists(subscriber_id int,list_id int,status text);
-	CREATE TEMP TABLE campaign_deliveries(campaign_id int,subscriber_id int,status text default 'pending',messenger text,message_id text,attempt_count int default 0,claimed_at timestamptz,accepted_at timestamptz,updated_at timestamptz,error_message text,smtp_code int,primary key (campaign_id,subscriber_id));
+	CREATE TEMP TABLE campaign_deliveries(campaign_id int,subscriber_id int,status text default 'pending',messenger text,message_id text,attempt_count int default 0,claimed_at timestamptz,accepted_at timestamptz,updated_at timestamptz,error_message text,smtp_code int,retry_email_hash text not null default '',primary key (campaign_id,subscriber_id));
 	INSERT INTO campaigns(id,status,type,messenger) VALUES(1,'running','regular','email');
 	INSERT INTO lists VALUES(1,'single'),(2,'double');INSERT INTO campaign_lists VALUES(1,1),(1,2);
 	INSERT INTO subscribers SELECT i,'enabled','test@audit.invalid' FROM generate_series(1,6)i;
 	INSERT INTO subscriber_lists VALUES(1,1,'confirmed'),(1,2,'confirmed'),(2,2,'confirmed'),(3,1,'confirmed'),(4,2,'unconfirmed'),(5,1,'confirmed');`)
+	exec(replyAttemptFixtures)
 	assertInt := func(query string, want int, args ...any) {
 		t.Helper()
 		var got int
@@ -83,7 +101,11 @@ func TestDeliveryStore(t *testing.T) {
 		exec(q["finish-delivery"].Query, 1, 1, "accepted", 0, "")
 	}
 	assertInt(`SELECT sent FROM campaigns`, 1)
+	assertInt(`SELECT count(*) FROM reply_attempts`, 0)
+	exec(`UPDATE campaigns SET reply_mailbox_id=3, headers='[{"Reply-To":"wrong@audit.invalid"}]'`)
 	claim(2, "processing")
+	assertInt(`SELECT count(*) FROM reply_attempts`, 0)
+	exec(`UPDATE campaigns SET headers='[{"Reply-To":"team@audit.invalid"}]'`)
 	exec(q["recover-deliveries"].Query, 0)
 	exec(`UPDATE subscriber_lists SET status='unsubscribed' WHERE subscriber_id=3; INSERT INTO subscriber_lists VALUES(6,1,'confirmed')`)
 	exec(q["next-campaigns"].Query, pq.Array([]int{}))
@@ -91,6 +113,7 @@ func TestDeliveryStore(t *testing.T) {
 	claim(2, "")
 	claim(3, "skipped")
 	claim(6, "")
+	assertInt(`SELECT count(*) FROM reply_attempts`, 0)
 	assertInt(`SELECT count(*) FROM campaign_deliveries WHERE status='unknown'`, 1)
 	assertInt(`SELECT count(*) FROM campaign_deliveries WHERE status='pending'`, 1)
 	// 过时的结束回调不能覆盖未处理完的任务，也不能撤销操作员的取消。

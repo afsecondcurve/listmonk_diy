@@ -15,9 +15,13 @@
 					<li><a href="{{ URI "/admin/subscribers" }}" {{ IsNav $p "subscribers.all" }}>{{ .L.T "menu.allSubscribers" }}</a></li>
 					{{- end }}
 					<li><a href="{{ URI "/admin/lists" }}" {{ IsNav $p "lists.all" }}>{{ .L.T "menu.allLists" }}</a></li>
+					{{ if Can $u "subscribers:get_all" }}<li><a href="{{ URI "/admin/subscribers/segments" }}" {{ IsNav $p "subscribers.segments" }}>{{ .L.T "segments.title" }}</a></li>{{ end }}
 					<li><a href="{{ URI "/admin/lists" }}?status=archived" {{ IsNav $p "lists.archived" }}>{{ .L.T "globals.terms.archived" }}</a></li>
+					{{ if .Data.CanViewQuality }}<li><a href="{{ URI "/admin/subscribers/quality" }}" {{ IsNav $p "subscribers.quality" }}>{{ .L.T "quality.title" }}</a></li>{{ end }}
+					{{ if .Data.CanViewReplies }}<li><a href="{{ URI "/admin/subscribers/replies" }}" {{ IsNav $p "subscribers.replies" }}>{{ .L.T "replies.title" }}</a></li>{{ end }}
 					{{- if Can $u "subscribers:import" }}
 					<li><a href="{{ URI "/admin/subscribers/import" }}" {{ IsNav $p "subscribers.import" }}>{{ .L.T "import.title" }}</a></li>
+					<li><a href="{{ URI "/admin/subscribers/import/history" }}" {{ IsNav $p "subscribers.import.history" }}>{{ .L.T "importHistory.title" }}</a></li>
 					{{- end }}
 					<li><a href="{{ URI "/admin/lists/forms" }}" {{ IsNav $p "lists.forms" }}>{{ .L.T "globals.terms.forms" }}</a></li>
 					{{- if Can $u "bounces:get" }}
@@ -35,6 +39,9 @@
 				<ul>
 					{{- if Can $u "campaigns:get" "campaigns:get_all" }}
 					<li><a href="{{ URI "/admin/campaigns" }}" {{ IsNav $p "campaigns.all" }}>{{ .L.T "menu.allCampaigns" }}</a></li>
+					{{- end }}
+					{{- if .Data.CanViewDeliveries }}
+					<li><a href="{{ URI "/admin/campaigns/deliveries" }}" {{ IsNav $p "campaigns.deliveries" }}>{{ .L.T "deliveries.center" }}</a></li>
 					{{- end }}
 					{{- if Can $u "campaigns:manage" "campaigns:manage_all" }}
 					<li><a href="{{ URI "/admin/campaigns/new" }}" {{ IsNav $p "campaigns.new" }}>{{ .L.T "campaigns.newCampaign" }}</a></li>

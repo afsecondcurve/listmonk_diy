@@ -25,7 +25,7 @@ WITH tpl AS (
 camp AS (
     INSERT INTO campaigns (uuid, type, name, subject, from_email, body, altbody,
         content_type, send_at, headers, attribs, tags, messenger, template_id, to_send,
-        max_subscriber_id, archive, archive_slug, archive_template_id, archive_meta, body_source)
+        max_subscriber_id, archive, archive_slug, archive_template_id, archive_meta, body_source, reply_mailbox_id)
         SELECT $1, $2, $3, $4, $5,
             -- body
             COALESCE(NULLIF($6, ''), (SELECT body FROM tpl), ''),
@@ -40,7 +40,7 @@ camp AS (
             $18,
             $19,
             -- body_source
-            COALESCE($21, (SELECT body_source FROM tpl))
+            COALESCE($21, (SELECT body_source FROM tpl)), $22
         RETURNING id
 ),
 med AS (
@@ -355,22 +355,77 @@ ORDER BY d.subscriber_id LIMIT $3;
 -- name: claim-delivery
 -- 提交前原子领取，按实际地址和当前订阅再检查一次。暂停时不消耗待处理记录。
 WITH candidate AS (
-    SELECT c.id, c.messenger, EXISTS (
+    SELECT c.id, c.messenger, c.reply_mailbox_id, c.headers, EXISTS (
         SELECT 1 FROM subscribers s JOIN subscriber_lists sl ON s.id=sl.subscriber_id
         JOIN lists l ON l.id=sl.list_id JOIN campaign_lists cl ON cl.list_id=l.id
         WHERE cl.campaign_id=c.id AND s.id=$2 AND s.status='enabled' AND s.email=$3
           AND CASE WHEN c.type='optin' THEN l.optin='double' AND sl.status='unconfirmed'
                    WHEN l.optin='double' THEN sl.status='confirmed' ELSE sl.status!='unsubscribed' END
-    ) AS eligible FROM campaigns c WHERE c.id=$1 AND c.status='running' FOR SHARE
+    ) AND (d.retry_email_hash='' OR d.retry_email_hash=encode(sha256(convert_to($3::text,'UTF8')),'hex')) AS eligible
+    FROM campaigns c JOIN campaign_deliveries d ON d.campaign_id=c.id AND d.subscriber_id=$2
+    WHERE c.id=$1 AND c.status='running' FOR SHARE OF c
+), claimed AS (
+    UPDATE campaign_deliveries d SET
+        status=CASE WHEN NOT c.eligible THEN 'skipped' WHEN $5::text<>'' THEN 'failed' ELSE 'processing' END,
+        error_message=CASE WHEN NOT c.eligible THEN 'ineligible' ELSE $5 END,
+        attempt_count=d.attempt_count + CASE WHEN c.eligible AND $5='' THEN 1 ELSE 0 END,
+        messenger=c.messenger, message_id=CASE WHEN c.eligible THEN $4 ELSE '' END,
+        claimed_at=NOW(),updated_at=NOW()
+    FROM candidate c WHERE d.campaign_id=c.id AND d.subscriber_id=$2 AND d.status='pending'
+    RETURNING d.status,d.campaign_id,d.subscriber_id,d.message_id,d.attempt_count,c.reply_mailbox_id,c.headers
+), recorded AS (
+    -- 正式 SMTP 领取才带消息 ID。只按任务绑定的主键关联，复核唯一回复头，重试追加而不覆盖历史。
+    INSERT INTO reply_attempts(message_id,mailbox_id,campaign_id,subscriber_id,recipient_hash,attempt)
+    SELECT d.message_id,m.id,d.campaign_id,d.subscriber_id,
+        encode(sha256(convert_to(lower($3::text),'UTF8')),'hex'),d.attempt_count
+    FROM claimed d JOIN user_reply_mailboxes m ON m.id=d.reply_mailbox_id
+    WHERE d.status='processing' AND d.message_id<>'' AND ARRAY(
+        SELECT h.value FROM jsonb_array_elements(d.headers) g(item)
+        CROSS JOIN LATERAL jsonb_each_text(CASE WHEN jsonb_typeof(g.item)='object' THEN g.item ELSE '{}'::jsonb END) h
+        WHERE lower(btrim(h.key))='reply-to'
+    ) = ARRAY[m.email]
 )
-UPDATE campaign_deliveries d SET
-    status=CASE WHEN NOT c.eligible THEN 'skipped' WHEN $5::text<>'' THEN 'failed' ELSE 'processing' END,
-    error_message=CASE WHEN NOT c.eligible THEN 'ineligible' ELSE $5 END,
-    attempt_count=CASE WHEN c.eligible AND $5='' THEN 1 ELSE 0 END,
-    messenger=c.messenger, message_id=CASE WHEN c.eligible THEN $4 ELSE '' END,
-    claimed_at=NOW(),updated_at=NOW()
-FROM candidate c WHERE d.campaign_id=c.id AND d.subscriber_id=$2 AND d.status='pending'
-RETURNING d.status;
+SELECT status FROM claimed;
+
+-- name: delivery-action
+-- 先锁定已结束任务，再锁定目标记录；原始版本和确认地址均须匹配。
+WITH locked AS MATERIALIZED (
+    SELECT id,type FROM campaigns WHERE id=$1 AND delivery_initialized AND status='finished' FOR UPDATE
+), target AS MATERIALIZED (
+    SELECT d.* FROM locked c JOIN campaign_deliveries d ON d.campaign_id=c.id
+    JOIN subscribers s ON s.id=d.subscriber_id
+    WHERE d.subscriber_id=$2 AND d.updated_at=$4::timestamptz AND s.email=$5
+    AND ((d.status='unknown' AND $3 IN ('mark_accepted','mark_failed')) OR (
+        $3='retry' AND d.status='failed' AND d.error_message IN ('smtp_rejected','render_failed','manual_failed')
+        AND s.status='enabled' AND NOT EXISTS (
+            SELECT 1 FROM campaign_deliveries WHERE campaign_id=c.id AND status IN ('pending','processing')
+        ) AND EXISTS (
+            SELECT 1 FROM subscriber_lists sl JOIN lists l ON l.id=sl.list_id
+            JOIN campaign_lists cl ON cl.list_id=l.id AND cl.campaign_id=c.id
+            WHERE sl.subscriber_id=s.id AND CASE WHEN c.type='optin' THEN l.optin='double' AND sl.status='unconfirmed'
+                WHEN l.optin='double' THEN sl.status='confirmed' ELSE sl.status!='unsubscribed' END
+        )
+    )) FOR UPDATE OF d
+), audit AS (
+    INSERT INTO campaign_delivery_actions(campaign_id,subscriber_id,action,actor_id,note,previous_status,
+        previous_message_id,previous_error,previous_smtp_code,previous_attempt_count,previous_updated_at)
+    SELECT campaign_id,subscriber_id,$3,$6,$7,status,message_id,error_message,smtp_code,attempt_count,updated_at FROM target
+    RETURNING campaign_id,subscriber_id
+), changed AS (
+    UPDATE campaign_deliveries d SET
+        status=CASE $3 WHEN 'retry' THEN 'pending' WHEN 'mark_accepted' THEN 'accepted' ELSE 'failed' END,
+        error_message=CASE $3 WHEN 'retry' THEN '' WHEN 'mark_accepted' THEN 'manual_accepted' ELSE 'manual_failed' END,
+        smtp_code=NULL, accepted_at=NULL, updated_at=clock_timestamp(),
+        retry_email_hash=CASE WHEN $3='retry' THEN encode(sha256(convert_to($5::text,'UTF8')),'hex') ELSE '' END,
+        message_id=CASE WHEN $3='retry' THEN '' ELSE d.message_id END,
+        claimed_at=CASE WHEN $3='retry' THEN NULL ELSE d.claimed_at END
+    FROM audit a WHERE d.campaign_id=a.campaign_id AND d.subscriber_id=a.subscriber_id RETURNING d.campaign_id
+), summary AS (
+    UPDATE campaigns c SET sent=sent+CASE WHEN $3='mark_accepted' THEN 1 ELSE 0 END,
+        status=CASE WHEN $3='retry' THEN 'running' ELSE c.status END,updated_at=clock_timestamp()
+    FROM changed WHERE c.id=changed.campaign_id RETURNING c.id
+)
+SELECT count(*) FROM summary;
 
 -- name: finish-delivery
 -- 结果和累计发送量同一语句提交；重复完成不重复计数。
@@ -431,6 +486,7 @@ WITH camp AS (
         archive_template_id=(CASE WHEN $7::content_type = 'visual' THEN NULL ELSE $17::INT END),
         archive_meta=$18,
         body_source=$20,
+        reply_mailbox_id=$21,
         updated_at=NOW()
     WHERE id = $1 AND status IN ('draft','paused','scheduled') AND (
         NOT delivery_initialized OR ARRAY(

@@ -33,7 +33,8 @@ type campReq struct {
 	// to the outside world.
 	ListIDs []int `json:"lists"`
 
-	MediaIDs []int `json:"media"`
+	MediaIDs       []int `json:"media"`
+	ReplyMailboxID *int  `json:"reply_mailbox_id"`
 
 	// This is only relevant to campaign test requests.
 	SubscriberEmails pq.StringArray `json:"subscribers"`
@@ -83,6 +84,9 @@ type campaignView struct {
 	SelectedListIDs []int
 	ArchiveURL      string
 	Analytics       *analyticsData
+	ReplyMailboxes  []replyMailbox
+	SavedReply      string
+	HasCustomReply  bool
 }
 
 // ViewNewCampaign renders the new campaign page (only the "campaign" tab).
@@ -116,6 +120,9 @@ func (a *App) ViewNewCampaign(c *echo.Context) error {
 		Templates:       tpls,
 		AllLists:        allLists,
 		SelectedListIDs: selIDs,
+	}
+	if err := a.loadCampaignReply(c, &data); err != nil {
+		return err
 	}
 
 	return c.Render(http.StatusOK, "admin-campaign", data)
@@ -193,6 +200,9 @@ func (a *App) ViewCampaign(c *echo.Context) error {
 		Templates:  tpls,
 		AllLists:   allLists,
 		ArchiveURL: archiveURL,
+	}
+	if err := a.loadCampaignReply(c, &data); err != nil {
+		return err
 	}
 
 	// Show the overview with stats/analytics for the last 90 days.
@@ -520,6 +530,9 @@ func (a *App) CreateCampaign(c *echo.Context) error {
 	if o.Messenger == "" {
 		o.Messenger = email.MessengerName
 	}
+	if err := a.resolveCampaignReply(c, &o, nil); err != nil {
+		return err
+	}
 
 	// Validate.
 	if c, err := a.validateCampaignFields(o); err != nil {
@@ -571,6 +584,9 @@ func (a *App) UpdateCampaign(c *echo.Context) error {
 	// that are not in the request retain the old values.
 	o := campReq{Campaign: cm}
 	if err := c.Bind(&o); err != nil {
+		return err
+	}
+	if err := a.resolveCampaignReply(c, &o, &cm); err != nil {
 		return err
 	}
 
@@ -649,7 +665,11 @@ func (a *App) SavedCampaignAudience(c *echo.Context) error {
 		return err
 	}
 	c.Response().Header().Set("Cache-Control", "no-store")
-	return c.JSON(http.StatusOK, okResp{map[string]any{"count": count, "lists": len(ids), "name": camp.Name, "send_at": camp.SendAt}})
+	info := map[string]any{"count": count, "lists": len(ids), "name": camp.Name, "send_at": camp.SendAt}
+	if a.manager != nil && a.manager.IsSMTPMessenger(camp.Messenger) {
+		info["reply_to"], info["custom_reply"] = savedReply(camp.Headers)
+	}
+	return c.JSON(http.StatusOK, okResp{info})
 }
 
 // UpdateCampaignStatus handles campaign status modification.
@@ -890,6 +910,9 @@ func (a *App) TestCampaign(c *echo.Context) error {
 		return err
 	}
 
+	if err := a.resolveCampaignReply(c, &req, &camp); err != nil {
+		return err
+	}
 	// Override certain values from the DB with incoming values.
 	camp.Name = req.Name
 	camp.Subject = req.Subject

@@ -736,7 +736,7 @@ func TestImportStopAndRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Start()
-	importStats(t, im, StatusFinished, 0)
+	importStats(t, im, StatusStopped, 0)
 
 	var count int
 	if err := h.db.QueryRow(`SELECT count(*) FROM subscribers`).Scan(&count); err != nil {

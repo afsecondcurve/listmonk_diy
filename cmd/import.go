@@ -17,9 +17,12 @@ import (
 type importView struct {
 	adminView
 
-	AllLists      []models.List
-	SelectedLists []models.List
-	Status        subimporter.Status
+	AllLists          []models.List
+	SelectedLists     []models.List
+	Status            subimporter.Status
+	CanImportWorkbook bool
+	WorkbookLists     []models.List
+	WorkbookSelected  []models.List
 }
 
 // ViewImport renders the HTML view for the subscriber CSV import page.
@@ -53,6 +56,22 @@ func (a *App) ViewImport(c *echo.Context) error {
 		Status: a.getImportStats(auth.GetUser(c)),
 	}
 
+	user := auth.GetUser(c)
+	data.CanImportWorkbook = canImportWorkbook(user)
+	if data.CanImportWorkbook {
+		for _, list := range allLists {
+			if list.Type != models.ListTypePublic && list.Type != models.ListTypePrivate || user.HasListPerm(auth.PermTypeManage, list.ID) != nil {
+				continue
+			}
+			data.WorkbookLists = append(data.WorkbookLists, list)
+			for _, sel := range selected {
+				if sel.ID == list.ID {
+					data.WorkbookSelected = append(data.WorkbookSelected, list)
+					break
+				}
+			}
+		}
+	}
 	return c.Render(http.StatusOK, "admin-import", data)
 }
 
@@ -153,16 +172,24 @@ func (a *App) ImportSubscribers(c *echo.Context) error {
 	}
 
 	// Start the importer session.
-	opt.Filename = file.Filename
+	opt.Filename = importFilename(file.Filename)
 	opt.UserID = user.ID
+	opt.HistoryFormat = "zip"
+	if strings.HasSuffix(strings.ToLower(file.Filename), ".csv") {
+		opt.HistoryFormat = "csv"
+	}
 	sess, err := a.importer.NewSession(opt)
 	if err != nil {
+		if err != subimporter.ErrIsImporting {
+			a.log.Printf("start import history: %T", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, a.i18n.T("importHistory.error"))
+		}
 		return echo.NewHTTPError(http.StatusInternalServerError,
 			a.i18n.Ts("import.errorStarting", "error", err.Error()))
 	}
 	go sess.Start()
 
-	if strings.HasSuffix(strings.ToLower(file.Filename), ".csv") {
+	if opt.HistoryFormat == "csv" {
 		removeUpload = false
 		go func() {
 			defer os.Remove(out.Name())
@@ -187,7 +214,7 @@ func (a *App) ImportSubscribers(c *echo.Context) error {
 		}()
 	}
 
-	return c.JSON(http.StatusOK, okResp{a.importer.GetStats()})
+	return c.JSON(http.StatusOK, okResp{a.getImportStats(user)})
 }
 
 // GetImportSubscribers returns import statistics.

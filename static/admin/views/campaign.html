@@ -14,9 +14,14 @@
 	window._templates = {{ ToJSON $d.Templates }};
 	const _camp = {{ ToJSON $c }};
 	const _sel = {{ ToJSON $d.SelectedListIDs }};
+	const _reply = {
+		mailboxes: {{ ToJSON $d.ReplyMailboxes }},
+		saved: {{ ToJSON $d.SavedReply }},
+		custom: {{ ToJSON $d.HasCustomReply }}
+	};
 </script>
 
-<section class="campaign" x-data="campaignView(_camp, _sel)" @keydown.ctrl.s.window.prevent="onSaveShortcut" @keydown.meta.s.window.prevent="onSaveShortcut">
+<section class="campaign" x-data="campaignView(_camp, _sel, _reply)" @keydown.ctrl.s.window.prevent="onSaveShortcut" @keydown.meta.s.window.prevent="onSaveShortcut">
 	{{- $showActions := and (not $isNew) $canManage -}}
 	{{- $showPreview := not $isNew -}}
 	{{- $showRight := or $showActions $showPreview -}}
@@ -40,6 +45,9 @@
 		</div>
 		{{- if $showRight }}
 			<div class="col-6 hstack justify-end buttons">
+				{{- if and (not $isNew) $d.CanViewReplies }}
+					<a class="button outline external" href="{{ URI "/admin/subscribers/replies" }}?campaign_id={{ $c.ID }}">{{ .L.T "replies.title" }}</a>
+				{{- end }}
 				{{- if and (not $isNew) $d.CanViewDeliveries }}
 					<a class="button outline external" href="{{ URI "/admin/campaigns" }}/{{ $c.ID }}/deliveries">{{ .L.T "deliveries.title" }}</a>
 				{{- end }}
@@ -47,6 +55,7 @@
 					<ot-dropdown>
 						<button type="button" class="outline external campaign-test-btn dot-indicator" :class="{ 'is-active': form.testEmails.length > 0 }" popovertarget="campaign-test" :disabled="isNew">{{ Icon "mail" }} {{ .L.T "campaigns.sendTest" }}</button>
 						<div popover id="campaign-test" class="campaign-test">
+							<p x-show="isEmail" style="overflow-wrap:anywhere">{{ .L.T "campaigns.replyAddress" }}: <span x-text="replyAddress"></span></p>
 							<label data-field>
 								<ot-taginput x-model="form.testEmails"><input type="email" placeholder="{{ .L.T "globals.fields.emails" }}" :disabled="isNew" @blur="$el.value !== '' && $el.closest('ot-taginput').add($el.value)" autofocus /></ot-taginput>
 								<small data-hint>{{ .L.T "campaigns.sendTestHelp" }}</small>

@@ -48,6 +48,17 @@
 					</datalist>
 				</div>
 
+				<div data-field x-cloak x-show="isEmail" style="min-width:0;overflow-wrap:anywhere">
+					<label for="campaign-reply">{{ $root.L.T "campaigns.replyAddress" }}</label>
+					<select id="campaign-reply" name="reply_mailbox_id" x-show="managedReply" x-model.number="form.reply_mailbox_id" {{ if $canManage }}:disabled="!canEdit || !managedReply || isLoading('campaigns')"{{ else }}disabled{{ end }}>
+						<option value="-1" :hidden="!savedReply && !customReply" :disabled="!savedReply && !customReply" x-text="customReply ? {{ ToJSON ($root.L.T "campaigns.replyCustom") }} : {{ ToJSON ($root.L.T "campaigns.replyKeep") }}"></option>
+						<option value="0">{{ $root.L.T "campaigns.replyChannel" }}</option>
+						{{ range $root.Data.ReplyMailboxes }}<option value="{{ .ID }}">{{ .Email }}{{ if .IsDefault }} ({{ $root.L.T "globals.terms.default" }}){{ end }}</option>{{ end }}
+					</select>
+					<span x-show="!managedReply || form.reply_mailbox_id === -1" x-text="replyAddress"></span>
+					{{ if $canManage }}<small data-hint x-show="canEdit"><a href="{{ URI "/admin/user/profile" }}#reply-mailboxes" target="_blank" rel="noopener">{{ $root.L.T "campaigns.replyManage" }}</a></small>{{ end }}
+				</div>
+
 				<label data-field for="messenger">
 					{{ $root.L.Tc "globals.terms.messenger" 1 }}
 					<select id="messenger" name="messenger" x-model="form.messenger" :disabled="!canEdit" required>
@@ -101,6 +112,7 @@
 					<label data-field>
 						<textarea name="headers" x-model="form.headersStr" :disabled="!canEdit" placeholder='[{"X-Custom": "value"}]'></textarea>
 						<small data-hint>{{ $root.L.T "campaigns.customHeadersHelp" }}</small>
+						<small data-hint x-show="managedReply">{{ $root.L.T "campaigns.replyConflict" }}</small>
 					</label>
 				</template>
 			</fieldset>

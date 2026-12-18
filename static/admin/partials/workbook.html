@@ -1,0 +1,123 @@
+{{ define "workbook" -}}
+<div x-cloak x-data="workbookView($el.dataset, {{ ToJSON .Data.WorkbookLists }}, {{ ToJSON .Data.WorkbookSelected }})"
+	data-base="{{ URI "/admin/subscribers/import/workbook" }}" data-file-error="{{ .L.T "workbook.fileError" }}"
+	data-quality-base="{{ URI "/admin/subscribers/quality" }}"
+	data-request-error="{{ .L.T "workbook.requestError" }}" data-commit-error="{{ .L.T "workbook.commitError" }}"
+	data-row="{{ .L.T "workbook.row" }}" data-reason="{{ .L.T "globals.fields.reason" }}">
+	<div class="workbook-tabs hstack mb-6" role="group" aria-label="{{ .L.T "globals.fields.format" }}">
+		<button type="button" :aria-pressed="excel" :class="{ outline: !excel }" :disabled="busy || isProcessing" @click="excel = true" data-testid="import-excel">{{ .L.T "workbook.excel" }}</button>
+		<button type="button" :aria-pressed="!excel" :class="{ outline: excel }" :disabled="busy || isProcessing" @click="excel = false" data-testid="import-csv">{{ .L.T "workbook.csv" }}</button>
+	</div>
+	<section class="workbook" x-show="excel" :aria-busy="busy" x-ref="wizard" tabindex="-1" x-init="$watch('step', () => $nextTick(() => $refs.wizard.focus()))">
+		<ol class="workbook-steps" aria-live="polite">
+			{{ range $step := list "upload" "mapping" "lists" "preview" "done" }}
+				<li :aria-current="step === '{{ $step }}' ? 'step' : null">{{ $.L.T (printf "workbook.%s" $step) }}</li>
+			{{ end }}
+		</ol>
+		<p class="text-light">{{ .L.T "workbook.policy" }}</p>
+		<p x-show="!lists.length" role="status">{{ .L.T "workbook.noLists" }}</p>
+		<template x-if="step === 'upload' && lists.length">
+			<fieldset class="card vstack gap-4" :disabled="busy">
+				<legend>{{ .L.T "workbook.upload" }}</legend>
+				<a href="{{ URI "/admin/subscribers/import/workbook" }}" download>{{ .L.T "workbook.template" }}</a>
+				<label data-field>{{ .L.T "workbook.excel" }}
+					<input type="file" accept=".xlsx" @change="chooseFile($event.target.files[0])" data-testid="workbook-file" />
+					<small data-hint>{{ .L.T "workbook.limits" }}</small>
+				</label>
+			</fieldset>
+		</template>
+		<p x-show="step !== 'upload' && file" x-text="file?.name"></p>
+		<fieldset class="card" x-show="step === 'mapping'">
+			<legend>{{ .L.T "workbook.mapping" }}</legend>
+			<p :class="{ 'text-danger': !mappingValid }">{{ .L.T "workbook.mappingHelp" }}</p>
+			<template x-for="(field, i) in fields" :key="i">
+				<div class="workbook-field">
+					<div class="vstack">
+						<strong :id="'workbook-col-' + i" x-text="(i + 1) + '. ' + field.header"></strong>
+						<small class="text-light" x-text="field.sample"></small>
+					</div>
+					<label><select x-model="field.type" :aria-labelledby="'workbook-col-' + i">
+						<option value="ignore">{{ .L.T "workbook.ignore" }}</option>
+						<option value="email">{{ .L.T "globals.fields.email" }}</option>
+						<option value="name">{{ .L.T "globals.fields.name" }}</option>
+						<option value="attr">{{ .L.T "workbook.attribute" }}</option>
+					</select></label>
+					<label x-show="field.type === 'attr'">
+						<input type="text" x-model="field.key" placeholder="{{ .L.T "workbook.key" }}" aria-label="{{ .L.T "workbook.key" }}" />
+					</label>
+				</div>
+			</template>
+		</fieldset>
+		<fieldset class="card" x-show="step === 'lists'" :disabled="busy">
+			<legend>{{ .L.T "workbook.lists" }} (<span x-text="selected.length"></span>)</legend>
+			<p :class="{ 'text-danger': selected.length > 20 }">{{ .L.T "workbook.listsHelp" }}</p>
+			<input type="search" x-model="search" aria-label="{{ .L.T "globals.buttons.search" }}" placeholder="{{ .L.T "globals.buttons.search" }}" />
+			<div class="workbook-lists">
+				<p x-show="!filteredLists.length">{{ .L.T "globals.messages.noMatches" }}</p>
+				<template x-for="item in filteredLists" :key="item.id">
+					<label><input type="checkbox" :value="item.id" x-model.number="selected" :disabled="selected.length >= 20 && !selected.includes(item.id)" />
+						<span x-text="item.name"></span>
+						<small x-show="item.optin === 'double'">{{ .L.T "lists.optins.double" }}</small>
+						<small x-show="item.optin === 'single'">{{ .L.T "lists.optins.single" }}</small>
+					</label>
+				</template>
+			</div>
+			{{ if .Data.CanRunQuality }}
+				<label class="mt-4"><input type="checkbox" x-model="quality" data-testid="workbook-quality" /> {{ .L.T "workbook.quality" }}</label>
+			{{ end }}
+		</fieldset>
+		<fieldset class="card" x-show="step === 'preview' || step === 'done'">
+			<legend x-show="step === 'preview'">{{ .L.T "workbook.preview" }}</legend>
+			<legend x-show="step === 'done'">{{ .L.T "workbook.done" }}</legend>
+			<strong>{{ .L.T "globals.terms.lists" }}</strong>
+			<ul>
+				<template x-for="item in result.targets || []" :key="item.id">
+					<li><span x-text="item.name"></span> (#<span x-text="item.id"></span>)
+						<small x-show="item.optin === 'double'">{{ .L.T "lists.optins.double" }}</small>
+						<small x-show="item.optin === 'single'">{{ .L.T "lists.optins.single" }}</small>
+					</li>
+				</template>
+			</ul>
+			<dl class="workbook-stats">
+				<div x-show="step === 'preview'"><dt>{{ .L.T "workbook.valid" }}</dt><dd x-text="result.valid"></dd></div>
+				<div x-show="step === 'done'"><dt>{{ .L.T "workbook.imported" }}</dt><dd x-text="result.imported"></dd></div>
+				{{ range $key := list "total" "existing" "invalid" "duplicates" }}
+					<div><dt>{{ $.L.T (printf "workbook.%s" $key) }}</dt><dd x-text="result.{{ $key }}"></dd></div>
+				{{ end }}
+			</dl>
+			<p x-show="step === 'preview' && !result.valid">{{ .L.T "workbook.empty" }}</p>
+			<template x-if="result.issues?.length">
+				<div>
+					<table>
+						<thead><tr><th>{{ .L.T "workbook.row" }}</th><th>{{ .L.T "globals.fields.reason" }}</th></tr></thead>
+						<tbody>
+							<template x-for="issue in result.issues.slice(0, 5)" :key="issue.row">
+								<tr><td x-text="issue.row"></td><td x-text="issue.reason"></td></tr>
+							</template>
+						</tbody>
+					</table>
+					<button type="button" class="outline" @click="downloadIssues">{{ .L.T "workbook.downloadIssues" }} (<span x-text="result.issues.length"></span>)</button>
+				</div>
+			</template>
+			{{ if .Data.CanRunQuality }}
+				<p x-show="step === 'preview' && result.valid > 0 && result.quality">{{ .L.T "workbook.qualityPreview" }}</p>
+				<template x-if="qualityJobURL">
+					<a :href="qualityJobURL" data-testid="workbook-quality-job">{{ .L.T "workbook.qualityJob" }}</a>
+				</template>
+			{{ end }}
+			<label class="mt-4" x-show="step === 'preview' && result.valid > 0">
+				<input type="checkbox" x-model="consent" :disabled="busy" data-testid="workbook-consent" /> {{ .L.T "workbook.consent" }}
+			</label>
+		</fieldset>
+		<p x-show="error" class="text-danger mt-4" role="alert" x-text="error"></p>
+		<footer class="workbook-actions hstack justify-end mt-6" x-show="lists.length">
+			<button type="button" class="outline" x-show="step !== 'upload' && step !== 'done'" @click="back" :disabled="busy">{{ .L.T "globals.buttons.back" }}</button>
+			<button type="button" x-show="step === 'upload'" @click="request('inspect')" :disabled="busy || !file" :aria-busy="busy" data-testid="workbook-inspect">{{ .L.T "globals.buttons.upload" }}</button>
+			<button type="button" x-show="step === 'mapping'" @click="next" :disabled="!mappingValid" data-testid="workbook-next">{{ .L.T "globals.buttons.continue" }}</button>
+			<button type="button" x-show="step === 'lists'" @click="request('preview')" :disabled="busy || !listsValid" :aria-busy="busy" data-testid="workbook-preview">{{ .L.T "workbook.preview" }}</button>
+			<button type="button" x-show="step === 'preview'" @click="request('commit')" :disabled="busy || !canCommit" :aria-busy="busy" data-testid="workbook-commit">{{ .L.T "workbook.confirm" }} (<span x-text="result.valid"></span>)</button>
+			<button type="button" x-show="step === 'done'" @click="back">{{ .L.T "workbook.again" }}</button>
+		</footer>
+	</section>
+</div>
+{{ end }}

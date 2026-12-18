@@ -77,6 +77,7 @@ type Campaign struct {
 	ContentType         string          `db:"content_type" json:"content_type"`
 	Tags                pq.StringArray  `db:"tags" json:"tags"`
 	Headers             Headers         `db:"headers" json:"headers"`
+	BoundReplyMailboxID null.Int        `db:"reply_mailbox_id" json:"-"`
 	Attribs             JSON            `db:"attribs" json:"attribs"`
 	TemplateID          null.Int        `db:"template_id" json:"template_id"`
 	Messenger           string          `db:"messenger" json:"messenger"`

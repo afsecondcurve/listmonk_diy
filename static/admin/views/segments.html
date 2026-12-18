@@ -1,0 +1,58 @@
+{{ define "admin-segments" -}}
+{{ template "admin-header" . }}
+{{ $d := .Data }}{{ $base := URI "/admin/subscribers/segments" }}
+<section class="segments" data-error="{{ .L.T "segments.error" }}" data-invalid="{{ .L.T "segments.invalid" }}">
+	<header class="hstack justify-between page-header">
+		<h1 class="page-title">{{ .L.T "segments.title" }}</h1>
+		<a class="button outline" href="{{ $base }}">{{ Icon "plus" }} {{ .L.T "segments.new" }}</a>
+	</header>
+	{{ if $d.Saved }}
+	<nav class="segment-saved" aria-label="{{ .L.T "segments.mine" }}">
+		<strong>{{ .L.T "segments.mine" }}</strong>
+		{{ range $d.Saved }}
+		<span class="hstack gap-1"><a class="button small{{ if ne .ID $d.Current.ID }} outline{{ end }}" href="{{ $base }}?segment={{ .ID }}" {{ if eq .ID $d.Current.ID }}aria-current="page"{{ end }}>{{ .Name }}</a>
+		<button class="small ghost" type="button" data-delete="{{ .ID }}" data-confirm="{{ $.L.T "segments.delete" }}" data-name="{{ .Name }}" aria-label="{{ $.L.T "globals.buttons.delete" }} {{ .Name }}">{{ Icon "trash-2" }}</button></span>
+		{{ end }}
+	</nav>
+	{{ end }}
+	<form id="segment-filters" class="card" action="{{ $base }}" method="get">
+		<p class="text-light">{{ .L.T "segments.help" }}</p>
+		<div class="segment-grid">
+			<label data-field>{{ .L.T "globals.terms.tags" }}<input name="tag" value="{{ $d.Page.Param "tag" }}" list="segment-tags" maxlength="40" placeholder="{{ .L.T "segments.any" }}" /></label>
+			<datalist id="segment-tags">{{ range $d.Tags }}<option value="{{ . }}"></option>{{ end }}</datalist>
+			<label data-field>{{ .L.Tc "globals.terms.list" 1 }}<select name="list_id"><option value="">{{ .L.T "segments.any" }}</option>
+				{{ range $d.Lists }}<option value="{{ .ID }}" {{ if eq (toString .ID) ($d.Page.Param "list_id") }}selected{{ end }}>{{ .Name }}</option>{{ end }}
+			</select></label>
+			<label data-field>{{ .L.T "subscribers.contactStatus" }}<select name="status"><option value="">{{ .L.T "segments.any" }}</option>
+				{{ range list "enabled" "disabled" "blocklisted" }}<option value="{{ . }}" {{ if eq . ($d.Page.Param "status") }}selected{{ end }}>{{ $.L.T (printf "globals.terms.%s" .) }}</option>{{ end }}
+			</select></label>
+			<label data-field>{{ .L.T "subscribers.subscriptionStatus" }}<select name="subscription_status"><option value="">{{ .L.T "segments.any" }}</option>
+				{{ range list "confirmed" "unconfirmed" "unsubscribed" }}<option value="{{ . }}" {{ if eq . ($d.Page.Param "subscription_status") }}selected{{ end }}>{{ if eq . "unconfirmed" }}{{ $.L.T "subscribers.unconfirmedOrSingle" }}{{ else }}{{ $.L.T (printf "globals.terms.%s" .) }}{{ end }}</option>{{ end }}
+				{{ if $d.AllowOrphans }}<option value="none" {{ if eq "none" ($d.Page.Param "subscription_status") }}selected{{ end }}>{{ .L.Tc "dashboard.orphanSubs" 2 }}</option>{{ end }}
+			</select></label>
+			{{ range list "country" "city" "company" "tier" }}<label data-field>{{ $.L.T (printf "segments.%s" .) }}<input name="{{ . }}" maxlength="200" value="{{ $d.Page.Param . }}" placeholder="{{ $.L.T "segments.any" }}" /></label>{{ end }}
+			<label data-field>{{ .L.T "workbook.key" }}<input name="key" maxlength="64" value="{{ $d.Page.Param "key" }}" placeholder="channel" /></label>
+			<label data-field>{{ .L.T "segments.value" }}<input name="value" maxlength="200" value="{{ $d.Page.Param "value" }}" /></label>
+			<label data-field>{{ .L.T "globals.buttons.search" }}<input name="search" maxlength="200" value="{{ $d.Page.Search }}" placeholder="{{ .L.T "subscribers.queryPlaceholder" }}" /></label>
+			<div class="hstack gap-2"><button type="submit">{{ .L.T "globals.buttons.filter" }}</button><a class="button outline" href="{{ $base }}">{{ .L.T "globals.buttons.reset" }}</a></div>
+		</div>
+	</form>
+	<form id="save-segment" class="segment-saved">
+		<label for="segment-name">{{ .L.T "segments.name" }}</label><input id="segment-name" maxlength="80" required />
+		<button type="submit" class="outline">{{ .L.T "segments.save" }}</button>
+	</form>
+	<p hidden role="alert" class="text-danger"></p>
+	<p hidden role="status">{{ .L.T "segments.changed" }}</p>
+	<h3>{{ .L.T "segments.members" }} ({{ FormatNumber $d.Page.Total }})</h3>
+	<div class="card has-table page-content"><div class="table-wrapper"><table>
+		<thead><tr><th>{{ .L.T "globals.fields.email" }}</th><th>{{ .L.T "globals.fields.name" }}</th><th>{{ .L.T "globals.terms.tags" }}</th><th>{{ .L.T "subscribers.contactStatus" }}</th></tr></thead>
+		<tbody>{{ range $d.Members }}
+		<tr><td><a href="{{ URI "/admin/subscribers" }}/{{ .ID }}">{{ .Email }}</a></td><td data-label="{{ $.L.T "globals.fields.name" }}">{{ .Name }}</td>
+		<td data-label="{{ $.L.T "globals.terms.tags" }}"><div>{{ range .Tags }}<span class="badge">{{ . }}</span> {{ else }}—{{ end }}</div></td>
+		<td data-label="{{ $.L.T "subscribers.contactStatus" }}">{{ $.L.T (printf "globals.terms.%s" .Status) }}</td></tr>
+		{{ else }}<tr><td colspan="4"><div class="empty-state">{{ .L.T "segments.empty" }}</div></td></tr>{{ end }}</tbody>
+	</table>{{ template "pagination" $d.Page.Pagination }}</div></div>
+</section>
+<script type="module" src="{{ URI "/admin/static/js/views/segments.js" }}?v={{ .AssetVersion }}"></script>
+{{ template "admin-footer" . }}
+{{ end }}

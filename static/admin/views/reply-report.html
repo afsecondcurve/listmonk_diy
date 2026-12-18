@@ -1,0 +1,53 @@
+{{ define "admin-reply-report" -}}
+{{ template "admin-header" . }}
+{{- $d := .Data -}}
+{{- $f := $d.Filter -}}
+{{ template "breadcrumbs" dict "Root" . "Current" $d.Title "Parents" (list (dict "Label" (.L.T "globals.terms.subscribers") "URL" (URI "/admin/subscribers") "CanLink" true)) }}
+<section>
+	<header class="page-header">
+		<h1 class="page-title">{{ $d.Title }} ({{ $d.Page.Total }})</h1>
+		<div class="hstack gap-3" style="flex-wrap:wrap">
+			{{ if $f.CampaignID }}<a href="{{ URI "/admin/campaigns" }}/{{ $f.CampaignID }}">{{ .L.Tc "globals.terms.campaign" 1 }} #{{ $f.CampaignID }}</a>{{ end }}
+			{{ if $f.SubscriberID }}<a href="{{ URI "/admin/subscribers" }}/{{ $f.SubscriberID }}">{{ .L.Tc "globals.terms.subscriber" 1 }} #{{ $f.SubscriberID }}</a>{{ end }}
+			{{ if or $f.CampaignID $f.SubscriberID }}<a href="{{ URI "/admin/subscribers/replies" }}">{{ .L.T "replies.all" }}</a>{{ end }}
+		</div>
+	</header>
+	<p class="text-light">{{ .L.T "replies.scope" }}</p>
+	{{ if $f.CampaignID }}
+	<section class="card mb-6">
+		<div class="row">
+			<div class="col-4"><h5>{{ .L.T "replies.rate" }}</h5><strong>{{ $d.Summary.Rate }}</strong></div>
+			<div class="col-4">{{ .L.T "replies.people" }}: <strong>{{ $d.Summary.People }}</strong><br>{{ .L.T "replies.accepted" }}: {{ $d.Summary.Accepted }}</div>
+			<div class="col-4">{{ .L.T "replies.humanCount" }}: <strong>{{ $d.Summary.Human }}</strong><br>{{ .L.T "replies.autoCount" }}: {{ $d.Summary.Auto }}</div>
+		</div>
+		<small class="text-light">{{ .L.T "replies.rateScope" }}</small>
+	</section>
+	{{ end }}
+	{{ if $d.Rows }}
+	<div class="card page-content has-table">
+		<div class="table-wrapper">
+			<table style="overflow-wrap:anywhere">
+				<thead><tr>
+					<th>{{ .L.T "replies.received" }}</th><th>{{ .L.Tc "globals.terms.subscriber" 1 }}</th>
+					<th>{{ .L.Tc "globals.terms.campaign" 1 }}</th><th>{{ .L.T "replies.attempt" }}</th>
+					<th>{{ .L.T "globals.fields.subject" }}</th><th>{{ .L.T "replies.mailbox" }}</th>
+				</tr></thead>
+				<tbody>{{ range $d.Rows }}
+				<tr>
+					<td title="{{ ExactDate .Received }}">{{ NiceDate .Received true }}<br><span class="badge">{{ $.L.T (printf "replies.%s" .Kind) }}</span></td>
+					<td><a href="{{ URI "/admin/subscribers" }}/{{ .SubscriberID }}">{{ .Email }}</a></td>
+					<td><a href="{{ URI "/admin/subscribers/replies" }}?campaign_id={{ .CampaignID }}">{{ .Campaign }}</a></td>
+					<td>#{{ .Attempt }}<br><small title="{{ ExactDate .Sent }}">{{ NiceDate .Sent true }}</small>{{ if not .Accepted }}<br><small>{{ $.L.T "replies.excluded" }}</small>{{ end }}</td>
+					<td><bdi>{{ or .Subject "—" }}</bdi></td><td>{{ .Mailbox }}</td>
+				</tr>
+				{{ end }}</tbody>
+			</table>
+		</div>
+		{{ template "pagination" $d.Page.Pagination }}
+	</div>
+	{{ else }}
+		<div class="card empty-state"><p>{{ .L.T "replies.empty" }}</p><a href="{{ URI "/admin/user/profile" }}">{{ .L.T "replyMailboxes.title" }}</a></div>
+	{{ end }}
+</section>
+{{ template "admin-footer" . -}}
+{{ end }}

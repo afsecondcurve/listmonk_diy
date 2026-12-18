@@ -1,5 +1,6 @@
 import Alpine from 'alpinejs';
 import { lineChart } from '../charts.js';
+import { subscriberTags } from '../subscriber-tags.js';
 import {
   api,
   urls,
@@ -33,7 +34,19 @@ function component(sub = null) {
 
   return {
     subscriberFilters: filters,
+    // 表单草稿不能改变当前结果的导出、全选和批量操作范围。
+    filterList: String(filters.listIDs[0] ?? ''),
+    filterStatus: filters.status || '',
+    filterSubscription: filters.subStatus || '',
+    filterSearch: filters.search || '',
     query: filters.query || '',
+    get filtersChanged() {
+      return this.filterList !== String(filters.listIDs[0] ?? '')
+        || this.filterStatus !== (filters.status || '')
+        || this.filterSubscription !== (filters.subStatus || '')
+        || this.filterSearch !== (filters.search || '')
+        || this.query !== (filters.query || '');
+    },
     isSqlOpen: false,
     get advanced() {
       return this.query.trim() !== '';
@@ -349,6 +362,7 @@ function component(sub = null) {
 
 document.addEventListener('alpine:init', () => {
   Alpine.data('subscribersView', component);
+  Alpine.data('subscriberTags', subscriberTags);
 }, { once: true });
 
 const charts = window._subscriberCharts || {};

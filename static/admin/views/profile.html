@@ -43,6 +43,10 @@
 			</fieldset>
 		</form>
 
+		{{- if and (eq $u.Type "user") (gt $u.ID 0) }}
+		{{ template "reply-mailboxes" . }}
+		{{- end }}
+
 		{{- if $u.PasswordLogin }}
 		<form method="post" @submit.prevent="onChangePassword($event)">
 			<fieldset class="card">

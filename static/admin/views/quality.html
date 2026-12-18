@@ -1,0 +1,54 @@
+{{ define "admin-quality" -}}
+{{ template "admin-header" . }}
+{{ $d := .Data }}{{ $f := $d.Filter }}{{ $base := URI "/admin/subscribers/quality" }}
+<section class="email-quality" data-base="{{ $base }}" data-error="{{ .L.T "quality.error" }}">
+	<header class="hstack justify-between page-header">
+		<h1 class="page-title">{{ .L.T "quality.title" }} ({{ FormatNumber $d.Page.Total }})</h1>
+		<div class="quality-links">
+		{{ if and $d.Page.Total (le $d.Page.Total 50000) }}
+		<a class="button outline" id="quality-export" href="{{ $d.Page.FilterURL (printf "%s/export" $base) }}">{{ .L.T "quality.export" }}</a>
+		{{ if $d.CanRunQuality }}<button id="quality-start" data-total="{{ $d.Page.Total }}" data-confirm="{{ .L.T "quality.confirm" }}">{{ .L.T "quality.start" }} · {{ FormatNumber $d.Page.Total }}</button>{{ end }}
+		{{ end }}
+		</div>
+	</header>
+	<p class="text-light">{{ .L.T "quality.help" }}</p>
+	{{ if not $d.CanRunQuality }}<p>{{ .L.T "quality.readOnly" }}</p>{{ end }}
+	{{ if gt $d.Page.Total 50000 }}<p>{{ .L.T "quality.limit" }}</p>{{ end }}
+	<p class="text-danger" hidden data-quality-error></p>
+	{{ with $d.Current }}
+	<article class="card quality-links" id="quality-progress" {{ if not .FinishedAt }}data-running{{ end }}>
+		<strong>{{ $.L.T "quality.job" }} #{{ .ID }}</strong> {{ NiceDate .CreatedAt true }} · {{ .Done }} / {{ .Total }}
+		{{ if .FinishedAt }}{{ $.L.Tc "globals.terms.finished" 1 }}{{ else }}<span aria-busy="true">{{ $.L.T "quality.pending" }}</span>{{ end }}
+		<a href="{{ $base }}">{{ $.L.T "quality.current" }}</a>
+	</article>
+	<p class="text-light text-8">{{ $.L.T "quality.snapshot" }}</p>
+	{{ end }}
+	<form class="quality-filter card" action="{{ $base }}" method="get">
+		{{ if $f.SubscriberID }}<input type="hidden" name="subscriber_id" value="{{ $f.SubscriberID }}">{{ end }}
+		{{ if $f.JobID }}<input type="hidden" name="job_id" value="{{ $f.JobID }}">{{ end }}
+		<label data-field>{{ .L.T "globals.buttons.search" }}<input type="search" name="search" value="{{ $f.Search }}" placeholder="{{ .L.T "subscribers.queryPlaceholder" }}" /></label>
+		<label data-field>{{ .L.Tc "globals.terms.list" 1 }}<select name="list_id"><option value="">{{ .L.T "globals.terms.all" }}</option>{{ range $d.Lists }}<option value="{{ .ID }}" {{ if eq .ID $f.ListID }}selected{{ end }}>{{ .Name }}</option>{{ end }}</select></label>
+		<label data-field>{{ .L.T "quality.kind" }}<select name="kind"><option value="">{{ .L.T "globals.terms.all" }}</option>{{ range $d.Kinds }}<option value="{{ . }}" {{ if eq . $f.Kind }}selected{{ end }}>{{ $.L.T (printf "quality.%s" .) }}</option>{{ end }}</select></label>
+		<label data-field>{{ .L.T "quality.status" }}<select name="status"><option value="">{{ .L.T "globals.terms.all" }}</option>{{ range $d.States }}<option value="{{ . }}" {{ if eq . $f.Status }}selected{{ end }}>{{ $.L.T (printf "quality.%s" .) }}</option>{{ end }}</select></label>
+		<div class="quality-links"><button>{{ .L.T "globals.buttons.filter" }}</button><a href="{{ $base }}">{{ .L.T "globals.buttons.reset" }}</a></div>
+	</form>
+	<div class="quality-summary">
+	{{ range $d.States }}<a href="{{ $d.Page.FilterURL (printf "%s?status=%s" $base .) "status" }}" {{ if eq . $f.Status }}aria-current="page"{{ end }}>{{ $.L.T (printf "quality.%s" .) }}<strong class="q-{{ . }}">{{ FormatNumber (index $d.Counts .) }}</strong></a>{{ end }}
+	</div>
+	{{ if $d.Jobs }}<details><summary>{{ .L.T "quality.jobs" }}</summary>
+	{{ range $d.Jobs }}<p><a href="{{ $base }}?job_id={{ .ID }}">#{{ .ID }} · {{ NiceDate .CreatedAt true }} · {{ if .ImportID }}Excel #{{ .ImportID }}{{ else }}{{ $.L.T "quality.manual" }}{{ end }}</a> · {{ .Done }} / {{ .Total }} · {{ if .FinishedAt }}{{ $.L.Tc "globals.terms.finished" 1 }}{{ else }}{{ $.L.T "quality.pending" }}{{ end }}</p>{{ end }}</details>{{ end }}
+	{{ if $d.History }}<details open><summary>{{ .L.T "quality.history" }}</summary>{{ range $d.History }}<p>#{{ .JobID }} · {{ NiceDate .Checked true }} · {{ $.L.T (printf "quality.%s" .Status) }} {{ if .Expired }}({{ $.L.T "quality.expired" }}){{ end }}{{ range .Result.Reasons }} · {{ $.L.T (printf "quality.reason.%s" .) }}{{ end }}</p>{{ end }}</details>{{ end }}
+	<div class="card page-content has-table mt-4"><div class="table-wrapper"><table>
+	<thead><tr><th>{{ .L.T "globals.fields.email" }}</th><th>{{ .L.T "quality.status" }}</th><th>{{ .L.T "quality.kind" }}</th><th>{{ .L.T "quality.reason" }}</th><th>{{ .L.T "quality.last" }}</th></tr></thead>
+	<tbody>{{ range $d.Rows }}<tr>
+		<td><a href="{{ URI "/admin/subscribers" }}/{{ .ID }}">{{ .Email }}</a><br><a class="text-8" href="{{ $base }}?subscriber_id={{ .ID }}">{{ $.L.T "quality.history" }}</a></td>
+		<td data-label="{{ $.L.T "quality.status" }}"><strong class="q-{{ .Status }}">{{ $.L.T (printf "quality.%s" .Status) }}</strong></td>
+		<td data-label="{{ $.L.T "quality.kind" }}"><div>{{ with .Result }}{{ if .Role }}{{ $.L.T "quality.role" }} {{ end }}{{ if .Free }}{{ $.L.T "quality.free" }} {{ end }}{{ if .Disposable }}{{ $.L.T "quality.disposable" }}{{ end }}{{ if not (or .Role .Free .Disposable) }}—{{ end }}{{ else }}—{{ end }}</div></td>
+		<td data-label="{{ $.L.T "quality.reason" }}"><div>{{ with .Result }}{{ range .Reasons }}<div>{{ $.L.T (printf "quality.reason.%s" .) }}</div>{{ end }}{{ if .Suggestion }}<div>{{ $.L.T "quality.suggest" }}: {{ .Suggestion }}</div>{{ end }}{{ if .DNS }}<small class="text-light">DNS · {{ $.L.T (printf "quality.dns.%s" .DNS) }}</small>{{ end }}{{ else }}—{{ end }}</div></td>
+		<td data-label="{{ $.L.T "quality.last" }}"><div>{{ if .Result }}{{ NiceDate .Checked true }}<br><small>{{ if .Expired }}{{ $.L.T "quality.expired" }}{{ else }}{{ $.L.T "quality.expires" }} {{ NiceDate .Expires true }}{{ end }}</small>{{ else }}—{{ end }}</div></td>
+	</tr>{{ else }}<tr><td colspan="5"><div class="empty-state">{{ .L.T "quality.empty" }}</div></td></tr>{{ end }}</tbody>
+	</table>{{ template "pagination" $d.Page.Pagination }}</div></div>
+</section>
+<script type="module" src="{{ URI "/admin/static/js/views/quality.js" }}?v={{ .AssetVersion }}"></script>
+{{ template "admin-footer" . }}
+{{ end }}

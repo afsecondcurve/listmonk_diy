@@ -8,7 +8,7 @@ import {
   urls,
 } from '../main.js';
 import * as u from '../utils.js';
-import { getAudience, confirmAudience } from '../campaign-audience.js';
+import { getAudience, confirmAudience, splitReplyHeaders, isEmailMessenger } from '../campaign-audience.js';
 
 // Media tag for <ot-taginput> attachments.
 class MediaTag {
@@ -32,10 +32,14 @@ function toLocalInput(iso) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-function component(camp, sel) {
+function component(camp, sel, reply = {}) {
   let audienceRequest;
   const c = camp || {};
   const isNew = !c.id;
+  const mailboxes = reply.mailboxes || [];
+  const saved = reply.saved || reply.custom;
+  const initial = splitReplyHeaders(c.headers || []);
+  const headers = saved ? initial.headers : c.headers || [];
   let savedDraft;
   let beforeUnload;
   let onNavigate;
@@ -48,7 +52,9 @@ function component(camp, sel) {
 
   return {
     isNew,
-    isHeadersVisible: Array.isArray(c.headers) && c.headers.length > 0,
+    isHeadersVisible: headers.length > 0,
+    savedReply: reply.saved || (reply.custom ? initial.replies.join(', ') : ''),
+    customReply: !!reply.custom,
     activeTab: 'campaign',
     contentReady: false,
     editorReady: false,
@@ -67,6 +73,7 @@ function component(camp, sel) {
       name: c.name || '',
       subject: c.subject || '',
       from_email: c.from_email || config.from_email || '',
+      reply_mailbox_id: isNew ? mailboxes.find((box) => box.is_default)?.id || 0 : (saved ? -1 : 0),
       messenger: c.messenger || 'email',
       content_type: c.content_type || 'richtext',
       tags: Array.isArray(c.tags) ? c.tags : [],
@@ -76,7 +83,7 @@ function component(camp, sel) {
       body_source: c.body_source || null,
       altbody: c.altbody === undefined ? null : c.altbody,
       media: (Array.isArray(c.media) ? c.media : []).map((m) => new MediaTag(m.id ? m : { ...m, filename: `❌ ${m.filename}` })),
-      headersStr: JSON.stringify(c.headers || [], null, 4),
+      headersStr: JSON.stringify(headers, null, 4),
       attribsStr: c.attribs ? JSON.stringify(c.attribs, null, 4) : '{}',
       archive: !!c.archive,
       archive_slug: c.archive_slug || '',
@@ -302,6 +309,26 @@ function component(camp, sel) {
     // ===============
     // Save / create / test / status.
 
+    get isEmail() {
+      return isEmailMessenger(this.form.messenger);
+    },
+
+    get managedReply() {
+      // 清除快照后本页仍按选择项处理，防止被忽略的手填头在下一次提交时生效。
+      return this.isEmail && !!(mailboxes.length || saved);
+    },
+
+    get replyAddress() {
+      if (!this.isEmail) return undefined;
+      if (this.managedReply) {
+        if (this.form.reply_mailbox_id === -1) return this.savedReply || i18n.t('campaigns.replyCustom');
+        return mailboxes.find((box) => box.id === this.form.reply_mailbox_id)?.email || i18n.t('campaigns.replyChannel');
+      }
+      try {
+        return splitReplyHeaders(JSON.parse(this.form.headersStr.trim() || '[]')).replies.join(', ') || i18n.t('campaigns.replyChannel');
+      } catch { return i18n.t('subscribers.invalidJSON'); }
+    },
+
     _payload() {
       let headers = [];
       const hs = (this.form.headersStr || '').trim();
@@ -329,7 +356,8 @@ function component(camp, sel) {
         type: 'regular',
         tags: u.normalizeTags(this.form.tags),
         send_at: (this.form.sendLater && this.form.sendAtLocal) ? new Date(this.form.sendAtLocal).toISOString() : null,
-        headers,
+        reply_mailbox_id: this.managedReply ? this.form.reply_mailbox_id : undefined,
+        headers: this.managedReply ? splitReplyHeaders(headers).headers : headers,
         attribs,
         template_id: this.form.template_id,
         content_type: this.form.content_type,
@@ -356,6 +384,7 @@ function component(camp, sel) {
         subject: p.subject,
         lists: p.lists,
         from_email: p.from_email,
+        reply_mailbox_id: p.reply_mailbox_id,
         content_type: p.content_type,
         messenger: p.messenger,
         type: 'regular',
@@ -380,6 +409,19 @@ function component(camp, sel) {
 
       const snapshot = this._draftSnapshot();
       const d = await api('campaigns', `/campaigns/${this.form.id}`, 'PUT', p);
+      if (p.reply_mailbox_id !== undefined && splitReplyHeaders(JSON.parse(snapshot.headersStr.trim() || '[]')).replies.length) {
+        const cleaned = JSON.stringify(p.headers, null, 4);
+        if (this.form.headersStr === snapshot.headersStr) this.form.headersStr = cleaned;
+        snapshot.headersStr = cleaned;
+      }
+      // -1 始终指向最近保存的版本，不能在切换地址后继续显示旧快照。
+      if (p.reply_mailbox_id >= 0 || !isEmailMessenger(p.messenger)) {
+        this.savedReply = isEmailMessenger(p.messenger) ? splitReplyHeaders(d.headers).replies.join(', ') : '';
+        this.customReply = false;
+        const selected = snapshot.reply_mailbox_id;
+        snapshot.reply_mailbox_id = this.savedReply ? -1 : 0;
+        if (this.form.reply_mailbox_id === selected) this.form.reply_mailbox_id = snapshot.reply_mailbox_id;
+      }
       this._markSaved(snapshot, d.archive_slug);
       u.toast(i18n.ts('globals.messages.updated', { name: d.name }));
       return true;
@@ -433,6 +475,7 @@ function component(camp, sel) {
           }
           if (!(await confirmAudience({
             ...audience, name: this.form.name, send_at: this.form.sendLater ? this.form.sendAtLocal : null,
+            reply_to: this.replyAddress,
           }))) return;
         } else if (!(await u.confirm())) {
           return;

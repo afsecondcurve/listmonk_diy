@@ -8,6 +8,10 @@ type Queries struct {
 	GetDashboardCounts *sqlx.Stmt `query:"get-dashboard-counts"`
 
 	InsertSubscriber                *sqlx.Stmt `query:"insert-subscriber"`
+	WorkbookLists                   *sqlx.Stmt `query:"workbook-lists"`
+	WorkbookExisting                *sqlx.Stmt `query:"workbook-existing"`
+	WorkbookInsert                  *sqlx.Stmt `query:"workbook-insert"`
+	SegmentMembers                  *sqlx.Stmt `query:"segment-members"`
 	UpsertSubscriber                *sqlx.Stmt `query:"upsert-subscriber"`
 	UpsertBlocklistSubscriber       *sqlx.Stmt `query:"upsert-blocklist-subscriber"`
 	GetSubscriber                   *sqlx.Stmt `query:"get-subscriber"`
@@ -79,6 +83,9 @@ type Queries struct {
 	CampaignHasLists      *sqlx.Stmt `query:"campaign-has-lists"`
 	CampaignAudience      *sqlx.Stmt `query:"campaign-audience"`
 	DeliveryReport        *sqlx.Stmt `query:"delivery-report"`
+	DeliveryCenter        *sqlx.Stmt `query:"delivery-center"`
+	DeliveryExport        *sqlx.Stmt `query:"delivery-export"`
+	DeliveryAction        *sqlx.Stmt `query:"delivery-action"`
 	ClaimDelivery         *sqlx.Stmt `query:"claim-delivery"`
 	FinishDelivery        *sqlx.Stmt `query:"finish-delivery"`
 	RecoverDeliveries     *sqlx.Stmt `query:"recover-deliveries"`

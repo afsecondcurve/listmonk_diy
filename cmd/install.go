@@ -278,6 +278,7 @@ func installCampaign(campTplID, archiveTplID int, q *models.Queries) {
 		`{"name": "Subscriber"}`,
 		nil,
 		nil,
+		nil, // 示例任务不绑定任何登录账号的收件邮箱。
 	); err != nil {
 		lo.Fatalf("error creating sample campaign: %v", err)
 	}

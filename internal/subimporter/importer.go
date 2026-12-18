@@ -49,6 +49,7 @@ const (
 	StatusNone      = "none"
 	StatusImporting = "importing"
 	StatusStopping  = "stopping"
+	StatusStopped   = "stopped"
 	StatusFinished  = "finished"
 	StatusFailed    = "failed"
 
@@ -96,10 +97,14 @@ type Options struct {
 
 // Session represents a single import session.
 type Session struct {
-	im       *Importer
-	subQueue chan SubReq
-	log      *log.Logger
-	failed   atomic.Bool
+	im        *Importer
+	subQueue  chan SubReq
+	log       *log.Logger
+	failed    atomic.Bool
+	historyID int64
+	// 仅由 CSV 读取协程写入；消费端等队列关闭后再读，不使用进度条的物理行数。
+	rows, invalid int
+	stopped       bool
 
 	opt SessionOpt
 }
@@ -117,7 +122,8 @@ type SessionOpt struct {
 	PermittedListIDs   []int  `json:"-"`
 
 	// ID of the user who started the import.
-	UserID int `json:"-"`
+	UserID        int    `json:"-"`
+	HistoryFormat string `json:"-"`
 }
 
 // Status represents statistics from an ongoing import session.
@@ -127,7 +133,19 @@ type Status struct {
 	Imported int    `json:"imported"`
 	Status   string `json:"status"`
 	UserID   int    `json:"-"`
-	logBuf   *bytes.Buffer
+	logBuf   *sessionLog
+}
+
+// 日志由读取和入库协程产生，轮询时返回快照，避免与后续追加并发读写。
+type sessionLog struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (l *sessionLog) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.buf.Write(p)
 }
 
 // SubReq is a wrapper over the Subscriber model.
@@ -168,7 +186,7 @@ func New(opt Options, db *sql.DB, i *i18n.I18n) *Importer {
 		i18n:            i,
 		domainBlocklist: make(map[string]struct{}, len(opt.DomainBlocklist)),
 		domainAllowlist: make(map[string]struct{}, len(opt.DomainAllowlist)),
-		status:          Status{Status: StatusNone, logBuf: bytes.NewBuffer(nil)},
+		status:          Status{Status: StatusNone},
 		stop:            make(chan bool, 1),
 	}
 
@@ -194,7 +212,15 @@ func (im *Importer) NewSession(opt SessionOpt) (*Session, error) {
 	defer im.Unlock()
 
 	if im.status.Status == StatusImporting || im.status.Status == StatusStopping {
-		return nil, errors.New("an import is already running")
+		return nil, ErrIsImporting
+	}
+
+	var historyID int64
+	if opt.HistoryFormat != "" {
+		if err := im.db.QueryRow(`INSERT INTO subscriber_imports (user_id,filename,format,status)
+			VALUES ($1,$2,$3,$4) RETURNING id`, opt.UserID, opt.Filename, opt.HistoryFormat, StatusImporting).Scan(&historyID); err != nil {
+			return nil, err
+		}
 	}
 
 	// For API backwards compatibility, if the old 'overwrite'
@@ -213,16 +239,17 @@ func (im *Importer) NewSession(opt SessionOpt) (*Session, error) {
 	im.status = Status{Status: StatusImporting,
 		Name:   opt.Filename,
 		UserID: opt.UserID,
-		logBuf: bytes.NewBuffer(nil)}
+		logBuf: &sessionLog{}}
 
 	s := &Session{
-		im:       im,
-		log:      log.New(im.status.logBuf, "", log.Ldate|log.Ltime|log.Lmicroseconds|log.Lshortfile),
-		subQueue: make(chan SubReq, commitBatchSize),
-		opt:      opt,
+		im:        im,
+		historyID: historyID,
+		log:       log.New(im.status.logBuf, "", log.Ldate|log.Ltime|log.Lmicroseconds|log.Lshortfile),
+		subQueue:  make(chan SubReq, commitBatchSize),
+		opt:       opt,
 	}
 
-	s.log.Printf("processing '%s'", opt.Filename)
+	s.log.Print("processing import")
 	return s, nil
 }
 
@@ -256,7 +283,10 @@ func (im *Importer) GetLogs(userID int) []byte {
 		return []byte{}
 	}
 
-	return im.status.logBuf.Bytes()
+	l := im.status.logBuf
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return bytes.Clone(l.buf.Bytes())
 }
 
 // setStatus sets the Importer's status.
@@ -288,9 +318,8 @@ func (im *Importer) incrementImportCount(n int) {
 }
 
 // sendNotif sends admin notifications for import completions.
-func (im *Importer) sendNotif(status string) error {
+func (im *Importer) sendNotif(status string, s Status) error {
 	var (
-		s   = im.GetStats()
 		out = importStatusTpl{
 			Name:     s.Name,
 			Status:   status,
@@ -302,17 +331,55 @@ func (im *Importer) sendNotif(status string) error {
 	return im.opt.PostCB(subject, out)
 }
 
+// CSV/ZIP 的 imported 是成功提交的处理行数（包括覆盖与拉黑），不是新增人数。
+// 同一事务增加计数，提交结果不明确时也不能用内存值覆盖数据库中的已提交计数。
+func (s *Session) commitBatch(tx *sql.Tx, n int) error {
+	if s.historyID != 0 {
+		var id int64
+		if err := tx.QueryRow(`UPDATE subscriber_imports SET imported=imported+$1, updated_at=clock_timestamp()
+			WHERE id=$2 AND status=$3 RETURNING id`, n, s.historyID, StatusImporting).Scan(&id); err != nil {
+			tx.Rollback()
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.im.incrementImportCount(n)
+	return nil
+}
+
+func (s *Session) finish(status string) {
+	if status == StatusFinished && s.stopped {
+		status = StatusStopped
+	}
+	if s.historyID != 0 {
+		// 只结算本次任务；不凭时间推断其他实例的任务已中断。
+		var id int64
+		if err := s.im.db.QueryRow(`UPDATE subscriber_imports SET status=$1,total=$2,invalid=$3,updated_at=clock_timestamp()
+			WHERE id=$4 AND status=$5 RETURNING id`, status, s.rows, s.invalid, s.historyID, StatusImporting).Scan(&id); err != nil {
+			s.log.Print("could not confirm import history; check contacts before retrying")
+			log.Printf("import history %d: %T", s.historyID, err)
+		}
+	}
+	stats := s.im.GetStats()
+	s.im.setStatus(status)
+	if err := s.im.sendNotif(status, stats); err != nil {
+		s.log.Printf("error sending import notification: %T", err)
+	}
+}
+
 // Start is a blocking function that selects on a channel queue until all
 // subscriber entries in the import session are imported. It should be
 // invoked as a goroutine.
 func (s *Session) Start() {
 	var (
-		tx    *sql.Tx
-		res   sql.Result
-		stmt  *sql.Stmt
-		err   error
-		total = 0
-		cur   = 0
+		tx          *sql.Tx
+		res         sql.Result
+		stmt        *sql.Stmt
+		err         error
+		writeFailed bool
+		cur         = 0
 	)
 
 	listIDs := make([]int, len(s.opt.ListIDs))
@@ -323,8 +390,9 @@ func (s *Session) Start() {
 			// New transaction batch.
 			tx, err = s.im.db.Begin()
 			if err != nil {
-				s.log.Printf("error creating DB transaction: %v", err)
-				continue
+				s.log.Printf("error creating DB transaction: %T", err)
+				writeFailed = true
+				break
 			}
 
 			if s.opt.Mode == ModeSubscribe {
@@ -336,8 +404,8 @@ func (s *Session) Start() {
 
 		uu, err := uuid.NewV4()
 		if err != nil {
-			s.log.Printf("error generating UUID: %v", err)
-			tx.Rollback()
+			s.log.Printf("error generating UUID: %T", err)
+			writeFailed = true
 			break
 		}
 
@@ -347,76 +415,71 @@ func (s *Session) Start() {
 			res, err = stmt.Exec(uu, sub.Email, sub.Name, sub.Attribs)
 		}
 		if err != nil {
-			s.log.Printf("error executing insert: %v", err)
-			tx.Rollback()
+			s.log.Printf("error executing insert: %T", err)
+			writeFailed = true
 			break
 		}
 
 		// Skip blocklist queries membership check as the count can be 0.
-		if n, _ := res.RowsAffected(); s.opt.Mode == ModeSubscribe && n == 0 {
-			s.log.Printf("skipping '%s': subscriber outside permitted lists", sub.Email)
-			if cur == 0 {
-				tx.Rollback()
+		if s.opt.Mode == ModeSubscribe {
+			n, err := res.RowsAffected()
+			if err != nil {
+				s.log.Printf("cannot confirm subscriber result: %T", err)
+				writeFailed = true
+				break
 			}
-
-			continue
+			if n == 0 {
+				s.log.Print("skipping subscriber outside permitted lists")
+				if cur == 0 {
+					tx.Rollback()
+				}
+				continue
+			}
 		}
 
 		cur++
-		total++
 
 		// Batch size is met. Commit.
 		if cur%commitBatchSize == 0 {
-			if err := tx.Commit(); err != nil {
-				tx.Rollback()
-				s.log.Printf("error committing to DB: %v", err)
-			} else {
-				s.im.incrementImportCount(cur)
-				s.log.Printf("imported %d", total)
+			if err := s.commitBatch(tx, cur); err != nil {
+				s.log.Printf("error committing to DB: %T", err)
+				writeFailed = true
+				break
 			}
+			s.log.Printf("imported %d", s.im.GetStats().Imported)
 
 			cur = 0
 		}
 	}
 
 	// On a failed load, rollback the pending db transaction.
-	if s.failed.Load() {
+	if writeFailed || s.failed.Load() {
 		if tx != nil {
 			tx.Rollback()
 		}
-		s.im.setStatus(StatusFailed)
-		s.im.sendNotif(StatusFailed)
-		return
-	}
-
-	// Queue's closed and there's nothing left to commit.
-	if cur == 0 {
-		s.im.setStatus(StatusFinished)
-		s.log.Printf("imported finished")
-		if _, err := s.im.opt.UpdateListDateStmt.Exec(pq.Array(listIDs)); err != nil {
-			s.log.Printf("error updating lists date: %v", err)
+		if writeFailed {
+			// 消费端提前退出时通知读取端并排空队列，避免其永久阻塞、临时文件无法清理。
+			s.im.Stop(s.opt.UserID)
+			for range s.subQueue {
+			}
 		}
-		s.im.sendNotif(StatusFinished)
+		s.finish(StatusFailed)
 		return
 	}
 
-	// Queue's closed and there are records left to commit.
-	if err := tx.Commit(); err != nil {
-		tx.Rollback()
-		s.im.setStatus(StatusFailed)
-		s.log.Printf("error committing to DB: %v", err)
-		s.im.sendNotif(StatusFailed)
-		return
+	if cur > 0 {
+		if err := s.commitBatch(tx, cur); err != nil {
+			s.log.Printf("error committing to DB: %T", err)
+			s.finish(StatusFailed)
+			return
+		}
 	}
-
-	s.im.incrementImportCount(cur)
-	s.im.setStatus(StatusFinished)
 	s.log.Printf("imported finished")
 	if _, err := s.im.opt.UpdateListDateStmt.Exec(pq.Array(listIDs)); err != nil {
-		s.log.Printf("error updating lists date: %v", err)
+		s.log.Printf("error updating lists date: %T", err)
 	}
 
-	s.im.sendNotif(StatusFinished)
+	s.finish(StatusFinished)
 }
 
 // Stop stops an active import session.
@@ -449,7 +512,7 @@ func (s *Session) ExtractZIP(srcPath string, maxCSVs int) (string, []string, err
 	// Create a temporary directory to extract the files.
 	dir, err := os.MkdirTemp("", "listmonk")
 	if err != nil {
-		s.log.Printf("error creating temporary directory for extracting ZIP: %v", err)
+		s.log.Printf("error creating temporary directory for extracting ZIP: %T", err)
 		return "", nil, err
 	}
 
@@ -466,13 +529,13 @@ func (s *Session) ExtractZIP(srcPath string, maxCSVs int) (string, []string, err
 
 		// Skip directories.
 		if f.FileInfo().IsDir() {
-			s.log.Printf("skipping directory '%s'", fName)
+			s.log.Print("skipping directory")
 			continue
 		}
 
 		// Skip files without the .csv extension.
 		if !strings.HasSuffix(strings.ToLower(fName), ".csv") {
-			s.log.Printf("skipping non .csv file '%s'", fName)
+			s.log.Print("skipping non .csv file")
 			continue
 		}
 
@@ -482,17 +545,17 @@ func (s *Session) ExtractZIP(srcPath string, maxCSVs int) (string, []string, err
 		if f.UncompressedSize64 > uint64(maxExtractedBytes-extracted) {
 			return "", nil, errZIPTooLarge
 		}
-		s.log.Printf("extracting '%s'", fName)
+		s.log.Print("extracting CSV")
 		src, err := f.Open()
 		if err != nil {
-			s.log.Printf("error opening '%s' from ZIP: '%v'", fName, err)
+			s.log.Printf("error opening CSV from ZIP: %T", err)
 			return "", nil, err
 		}
 		defer src.Close()
 
 		out, err := os.OpenFile(dir+"/"+fName, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, f.Mode())
 		if err != nil {
-			s.log.Printf("error creating '%s/%s': '%v'", dir, fName, err)
+			s.log.Printf("error creating temporary file: %T", err)
 			return "", nil, err
 		}
 		defer out.Close()
@@ -503,10 +566,10 @@ func (s *Session) ExtractZIP(srcPath string, maxCSVs int) (string, []string, err
 			err = errZIPTooLarge
 		}
 		if err != nil {
-			s.log.Printf("error extracting to '%s/%s': '%v'", dir, fName, err)
+			s.log.Printf("error extracting CSV: %T", err)
 			return "", nil, err
 		}
-		s.log.Printf("extracted '%s'", fName)
+		s.log.Print("extracted CSV")
 
 		files = append(files, fName)
 		if len(files) >= maxCSVs {
@@ -549,7 +612,7 @@ func (s *Session) LoadCSV(srcPath string, delim rune) error {
 	// the progress percentage for the frontend.
 	numLines, err := countLines(f)
 	if err != nil {
-		s.log.Printf("error counting lines in '%s': '%v'", srcPath, err)
+		s.log.Printf("error counting lines: %T", err)
 		return err
 	}
 
@@ -571,14 +634,14 @@ func (s *Session) LoadCSV(srcPath string, delim rune) error {
 	// Read the header.
 	csvHdr, err := input.ReadRow(rd)
 	if err != nil {
-		s.log.Printf("error reading header from '%s': '%v'", srcPath, err)
+		s.log.Printf("error reading header: %T", err)
 		return err
 	}
 
 	hdrKeys := s.mapCSVHeaders(csvHdr, csvHeaders)
 	// email is a required header.
 	if _, ok := hdrKeys["email"]; !ok {
-		s.log.Printf("'email' column not found in '%s'", srcPath)
+		s.log.Print("'email' column not found")
 		return errors.New("'email' column not found")
 	}
 
@@ -593,6 +656,7 @@ func (s *Session) LoadCSV(srcPath string, delim rune) error {
 		select {
 		case <-s.im.stop:
 			failed = false
+			s.stopped = true
 			s.log.Println("stop request received")
 			return nil
 		default:
@@ -601,18 +665,25 @@ func (s *Session) LoadCSV(srcPath string, delim rune) error {
 		cols, err := input.ReadRow(rd)
 		if err == io.EOF {
 			break
-		} else if err != nil {
-			if parseErr, ok := err.(*csv.ParseError); ok && parseErr.Err == csv.ErrFieldCount {
+		}
+		if err != nil {
+			var parseErr *csv.ParseError
+			if errors.As(err, &parseErr) || errors.Is(err, errRecordTooLarge) {
+				s.rows++
+				s.invalid++
+			}
+			if errors.Is(err, csv.ErrFieldCount) {
 				s.log.Printf("skipping line %d. %v", i, err)
 				continue
-			} else {
-				s.log.Printf("error reading CSV '%s'", err)
-				return err
 			}
+			s.log.Printf("error reading CSV on line %d: %T", i, err)
+			return err
 		}
 
+		s.rows++
 		lnCols := len(cols)
 		if lnCols < lnHdr {
+			s.invalid++
 			s.log.Printf("skipping line %d. column count (%d) does not match minimum header count (%d)", i, lnCols, lnHdr)
 			continue
 		}
@@ -632,7 +703,8 @@ func (s *Session) LoadCSV(srcPath string, delim rune) error {
 			row[key] = v
 		}
 		if !valid {
-			s.log.Printf("skipping line %d: %s: %v", i, s.im.i18n.Ts("globals.messages.invalidFields", "name", "non-UTF8 encoding"), cols)
+			s.invalid++
+			s.log.Printf("skipping line %d: %s", i, s.im.i18n.Ts("globals.messages.invalidFields", "name", "non-UTF8 encoding"))
 			continue
 		}
 
@@ -645,7 +717,8 @@ func (s *Session) LoadCSV(srcPath string, delim rune) error {
 
 		sub, err = s.im.ValidateFields(sub)
 		if err != nil {
-			s.log.Printf("skipping line %d: %v: %v", i, err, cols)
+			s.invalid++
+			s.log.Printf("skipping line %d: %v", i, err)
 			continue
 		}
 
@@ -656,7 +729,7 @@ func (s *Session) LoadCSV(srcPath string, delim rune) error {
 				b       = []byte(row["attributes"])
 			)
 			if err := json.Unmarshal(b, &attribs); err != nil {
-				s.log.Printf("skipping invalid attributes JSON on line %d for '%s': %v", i, sub.Email, err)
+				s.log.Printf("skipping invalid attributes JSON on line %d", i)
 			} else {
 				sub.Attribs = attribs
 			}
@@ -795,7 +868,7 @@ func (s *Session) mapCSVHeaders(csvHdrs []string, knownHdrs map[string]bool) map
 		// Clean the string of non-ASCII characters (BOM etc.).
 		h := regexCleanStr.ReplaceAllString(strings.TrimSpace(h), "")
 		if _, ok := knownHdrs[h]; !ok {
-			s.log.Printf("ignoring unknown header '%s'", h)
+			s.log.Printf("ignoring unknown header at column %d", i+1)
 			continue
 		}
 		hdrKeys[h] = i

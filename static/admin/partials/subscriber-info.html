@@ -29,10 +29,59 @@
 		</div>
 	</div>
 	<div class="row">
-		<div class="col-4"><div class="card float stat-card"><h5 class="title">{{ .L.T "globals.terms.campaigns" }}</h5><div class="stat-value">{{ len $d.CampaignViews }}</div></div></div>
+		<div class="col-4"><div class="card float stat-card">
+			{{ if $d.CanViewDeliveries }}
+			<h5 class="title">{{ .L.T "replies.acceptedCampaigns" }}</h5><div class="stat-value">{{ $d.AcceptedCampaigns }}</div>
+			{{ else }}
+			<h5 class="title">{{ .L.T "replies.openedCampaigns" }}</h5><div class="stat-value">{{ len $d.CampaignViews }}</div>
+			{{ end }}
+		</div></div>
 		<div class="col-4"><div class="card float stat-card"><h5 class="title">{{ .L.T "globals.terms.views" }}</h5><div class="stat-value">{{ $d.TotalViews }}</div></div></div>
 		<div class="col-4"><div class="card float stat-card"><h5 class="title">{{ .L.T "globals.terms.clicks" }}</h5><div class="stat-value">{{ $d.TotalClicks }}</div></div></div>
 	</div>
+
+	{{ if $d.CanViewReplies }}
+	<section class="card float has-table">
+		<h5 class="title">{{ .L.T "replies.history" }} ({{ $d.HistoryPage.Total }})</h5>
+		<p class="text-light">{{ .L.T "replies.historyScope" }}</p>
+		{{ if $d.CampaignHistory }}
+		<div class="table-wrapper">
+			<table style="overflow-wrap:anywhere">
+				<thead><tr>
+					<th>{{ .L.Tc "globals.terms.campaign" 1 }}</th><th>{{ .L.T "globals.fields.status" }} · {{ .L.T "globals.fields.updatedAt" }}</th>
+					<th>{{ .L.T "globals.terms.views" }}</th><th>{{ .L.T "globals.terms.clicks" }}</th>
+					<th>{{ .L.T "globals.terms.bounces" }}</th><th>{{ .L.T "replies.title" }}</th>
+				</tr></thead>
+				<tbody>{{ range $d.CampaignHistory }}
+				<tr>
+					<td><a href="{{ URI "/admin/campaigns" }}/{{ .CampaignID }}">{{ .Name }}</a><br><small>{{ .Subject }}</small></td>
+					<td>{{ if .Status }}{{ $.L.T (printf "deliveries.%s" .Status) }}{{ template "contact-last-time" .Updated }}{{ else }}{{ $.L.T "replies.noDelivery" }}{{ end }}</td>
+					<td>{{ .Views }}{{ template "contact-last-time" .Viewed }}</td>
+					<td>{{ .Clicks }}{{ template "contact-last-time" .Clicked }}</td>
+					<td>{{ if .Bounces }}<a href="{{ URI "/admin/subscribers" }}/{{ $d.Subscriber.ID }}/bounces">{{ .Bounces }}</a>{{ else }}0{{ end }}{{ template "contact-last-time" .Bounced }}</td>
+					<td><a href="{{ URI "/admin/subscribers/replies" }}?subscriber_id={{ $d.Subscriber.ID }}&amp;campaign_id={{ .CampaignID }}">{{ .Replies }}</a>{{ template "contact-last-time" .Replied }}</td>
+				</tr>
+				{{ end }}</tbody>
+			</table>
+		</div>
+		{{ template "pagination" $d.HistoryPage.Pagination }}
+		{{ else }}<p>{{ .L.T "deliveries.emptyCenter" }}</p>{{ end }}
+	</section>
+	{{ if $d.RecentEvents }}
+	<details class="card float" open>
+		<summary>{{ .L.T "replies.recent" }}</summary>
+		<ol style="overflow-wrap:anywhere">
+			{{ range $d.RecentEvents }}
+			<li><small title="{{ ExactDate .At }}">{{ NiceDate .At true }}</small> ·
+				{{ if hasPrefix .Kind "bounces." }}{{ $.L.T "globals.terms.bounces" }} · {{ end }}{{ $.L.T .Kind }}
+				{{ if .CampaignID }} · <a href="{{ URI "/admin/campaigns" }}/{{ .CampaignID }}">{{ .Name }}</a>{{ end }}
+				{{ if .Attempt }} · {{ $.L.T "replies.attempt" }} #{{ .Attempt }} · <bdi>{{ or .Subject "—" }}</bdi>{{ end }}
+			</li>
+			{{ end }}
+		</ol>
+	</details>
+	{{ end }}
+	{{ end }}
 
 	<section class="row">
 		<div class="col-6">
@@ -140,3 +189,5 @@
 	{{- end }}
 </div>
 {{- end }}
+
+{{ define "contact-last-time" }}{{ if .Valid }}<br><small title="{{ ExactDate . }}">{{ NiceDate . true }}</small>{{ end }}{{ end }}

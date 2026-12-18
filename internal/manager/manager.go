@@ -276,6 +276,12 @@ func (m *Manager) HasMessenger(id string) bool {
 	return ok
 }
 
+// IsSMTPMessenger 只允许支持邮件头的实际 SMTP 通道使用个人回复地址。
+func (m *Manager) IsSMTPMessenger(id string) bool {
+	_, ok := m.messengers[id].(interface{ SMTPDelivery() })
+	return ok
+}
+
 // HasRunningCampaigns checks if there are any active campaigns.
 func (m *Manager) HasRunningCampaigns() bool {
 	m.pipesMut.Lock()
@@ -596,7 +602,7 @@ func (m *Manager) worker() {
 					continue
 				}
 				var messageID string
-				if _, ok := m.messengers[msg.Campaign.Messenger].(interface{ SMTPDelivery() }); ok {
+				if m.IsSMTPMessenger(msg.Campaign.Messenger) {
 					id, err := deliveryMessageID(msg.from)
 					if err != nil {
 						msg.pipe.stopOnStoreError(err)

@@ -1,0 +1,90 @@
+{{ define "reply-mailboxes" -}}
+<div id="reply-mailboxes" x-data="replyMailboxes($el.dataset.url, $el.dataset.confirm, $el.dataset.imapUrl)"
+	data-url="{{ URI "/admin/user/reply-mailboxes" }}" data-confirm="{{ .L.T "replyMailboxes.delete" }}"
+	{{ if .Data.CanViewReplies }}data-imap-url="{{ URI "/admin/user/reply-imap" }}"{{ end }} :aria-busy="busy">
+	<fieldset class="card" style="min-width:0">
+		<legend>{{ .L.T "replyMailboxes.title" }}</legend>
+		<p class="text-light">{{ .L.T "replyMailboxes.help" }}</p>
+		<div class="vstack gap-2" x-cloak aria-live="polite">
+			<template x-for="box in boxes" :key="box.id">
+				<div style="min-width:0;overflow-wrap:anywhere">
+					<div class="hstack gap-2" style="flex-wrap:wrap">
+						<span style="flex:1 1 14rem" x-text="box.email"></span>
+						<strong x-show="box.is_default">{{ .L.T "globals.terms.default" }}</strong>
+						{{ if .Data.CanViewReplies }}
+						<button type="button" class="small outline" :disabled="busy || !ready || !configs"
+							:aria-expanded="expanded === box.id" @click="toggleIMAP(box)">
+							{{ .L.T "replyIMAP.title" }}
+							<span x-show="configs?.[box.id]?.enabled">{{ .L.T "globals.terms.enabled" }}</span>
+							<span x-show="configs && !configs[box.id]?.enabled">{{ .L.T "globals.terms.disabled" }}</span>
+						</button>
+						{{ end }}
+						<button type="button" class="small outline" x-show="!box.is_default" :disabled="busy || !ready"
+							@click="change('default', box)">{{ .L.T "globals.buttons.setDefault" }}</button>
+						<button type="button" class="small outline" data-variant="danger" :disabled="busy || !ready"
+							@click="change('delete', box)">{{ .L.T "globals.buttons.delete" }}</button>
+					</div>
+					{{ if .Data.CanViewReplies }}
+					<template x-if="expanded === box.id && configs">
+						<form method="post" class="vstack gap-2 mt-2" autocomplete="off"
+							@submit.prevent="runIMAP($event.submitter?.value, box, $el.querySelector('input[type=password]'))">
+							<div>{{ .L.T "replyIMAP.login" }}<strong x-text="box.email"></strong></div>
+							<small class="text-light">{{ .L.T "replyIMAP.scope" }}</small>
+							<label data-field>
+								{{ .L.T "replyIMAP.host" }}
+								<input type="text" x-model="host" :disabled="busy" maxlength="253" spellcheck="false" autocapitalize="none" placeholder="imap.example.com" />
+								<small>{{ .L.T "replyIMAP.allowlist" }}</small>
+							</label>
+							<label data-field>
+								{{ .L.T "replyIMAP.password" }}
+								<input type="password" autocomplete="new-password" :disabled="busy" />
+								<small>{{ .L.T "replyIMAP.credentials" }}</small>
+							</label>
+							<div class="hstack gap-2" style="flex-wrap:wrap">
+								<button type="submit" value="save" class="small" :disabled="busy">{{ .L.T "replyIMAP.save" }}</button>
+								<button type="submit" value="test" class="small outline" :disabled="busy">{{ .L.T "globals.buttons.testConnection" }}</button>
+							</div>
+							<div x-show="configs?.[box.id]?.host">
+								{{ .L.T "replyIMAP.lastSync" }}
+								<time x-text="niceDate(configs?.[box.id]?.last_sync, true)"></time>
+								<span x-show="!configs?.[box.id]?.last_sync && !configs?.[box.id]?.last_error">{{ .L.T "replyIMAP.never" }}</span>
+								<span class="text-danger" x-show="configs?.[box.id]?.last_error === 'sync_failed'">{{ .L.T "replyIMAP.failed" }}</span>
+							</div>
+							<div class="hstack gap-2" style="flex-wrap:wrap" x-show="configs?.[box.id]?.host">
+								<button type="submit" value="sync" class="small outline" x-show="configs?.[box.id]?.enabled" :disabled="busy">{{ .L.T "replyIMAP.sync" }}</button>
+								<button type="submit" value="disable" class="small outline" x-show="configs?.[box.id]?.enabled" :disabled="busy">{{ .L.T "globals.buttons.disable" }}</button>
+								<button type="submit" value="clear" class="small outline" data-variant="danger" :disabled="busy">{{ .L.T "replyIMAP.clear" }}</button>
+							</div>
+							<div role="status" x-show="imapMessage" x-text="imapMessage"></div>
+							<div role="alert" class="text-danger" x-show="imapError" x-text="imapError"></div>
+						</form>
+					</template>
+					{{ end }}
+				</div>
+			</template>
+		</div>
+		{{ if .Data.CanViewReplies }}
+		<div role="alert" class="text-danger mt-2" x-cloak x-show="ready && boxes.length && !busy && !configs">
+			{{ .L.T "replyIMAP.loadFailed" }}
+			<button type="button" class="small outline" :disabled="busy" @click="change()">{{ .L.T "replyMailboxes.refresh" }}</button>
+		</div>
+		{{ end }}
+		<form method="post" @submit.prevent="change('add')">
+			<label data-field class="mt-4">
+				{{ .L.T "globals.fields.email" }}
+				<div class="hstack gap-2" style="flex-wrap:wrap">
+					<input type="email" autocomplete="off" required maxlength="254" x-model="email" style="flex:1 1 14rem;min-width:0" :disabled="busy || !ready" />
+					<button type="submit" :disabled="busy || !ready || !email">{{ .L.T "globals.buttons.add" }}</button>
+				</div>
+			</label>
+		</form>
+		<div role="alert" class="text-danger mt-2" x-show="error" x-cloak>
+			<span x-show="error === 'invalid'">{{ .L.T "globals.messages.invalidEmail" }}</span>
+			<span x-show="error === 'duplicate'">{{ .L.T "replyMailboxes.duplicate" }}</span>
+			<span x-show="error === 'error'">{{ .L.T "replyMailboxes.error" }}</span>
+			<button type="button" class="small outline" :disabled="busy" @click="change()">{{ .L.T "replyMailboxes.refresh" }}</button>
+		</div>
+	</fieldset>
+</div>
+<script type="module" src="{{ URI "/admin/static/js/views/reply-mailboxes.js" }}?v={{ .AssetVersion }}" defer></script>
+{{- end }}

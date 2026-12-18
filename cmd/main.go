@@ -335,6 +335,13 @@ func main() {
 	}
 
 	app.initAdminLanguages()
+	// 仅主动实例消费检测队列，重启后继续处理尚未完成的明细。
+	workerCtx, stopWorkers := context.WithCancel(context.Background())
+	defer stopWorkers()
+	if !ko.Bool("passive") {
+		go app.runQualityWorker(workerCtx)
+		go app.runReplyIMAP(workerCtx)
+	}
 
 	// Star the update checker.
 	if ko.Bool("app.check_updates") {
@@ -352,6 +359,7 @@ func main() {
 
 	closerWait := make(chan bool)
 	<-awaitReload(chReload, closerWait, func() {
+		stopWorkers()
 		// Stop the HTTP server.
 		ctx, cancel := context.WithTimeout(context.Background(), 1*time.Second)
 		defer cancel()

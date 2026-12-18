@@ -16,6 +16,10 @@ DROP TYPE IF EXISTS twofa_type CASCADE; CREATE TYPE twofa_type AS ENUM ('none', 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 -- subscribers
+DROP TABLE IF EXISTS subscriber_email_evidence CASCADE;
+DROP TABLE IF EXISTS email_quality_items CASCADE;
+DROP TABLE IF EXISTS email_quality_jobs CASCADE;
+DROP TABLE IF EXISTS subscriber_tags CASCADE;
 DROP TABLE IF EXISTS subscribers CASCADE;
 CREATE TABLE subscribers (
     id              SERIAL PRIMARY KEY,
@@ -354,6 +358,13 @@ CREATE UNIQUE INDEX idx_roles ON roles (parent_id, list_id);
 CREATE UNIQUE INDEX idx_roles_name ON roles (type, name) WHERE name IS NOT NULL;
 
 -- users
+DROP TABLE IF EXISTS campaign_replies CASCADE;
+DROP TABLE IF EXISTS reply_attempts CASCADE;
+DROP TABLE IF EXISTS reply_imap_settings CASCADE;
+DROP SEQUENCE IF EXISTS reply_imap_revisions;
+DROP TABLE IF EXISTS user_reply_mailboxes CASCADE;
+DROP TABLE IF EXISTS subscriber_segments CASCADE;
+DROP TABLE IF EXISTS subscriber_imports CASCADE;
 DROP TABLE IF EXISTS users CASCADE;
 CREATE TABLE users (
     id               SERIAL PRIMARY KEY,
@@ -372,6 +383,164 @@ CREATE TABLE users (
     loggedin_at      TIMESTAMP WITH TIME ZONE NULL,
     created_at       TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at       TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- 仅保存各账号的回复地址，不保存邮箱凭据。部分唯一索引保证每个账号至多一个默认地址。
+CREATE TABLE IF NOT EXISTS user_reply_mailboxes (
+    id              SERIAL PRIMARY KEY,
+    user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    email           TEXT NOT NULL,
+    is_default      BOOLEAN NOT NULL DEFAULT FALSE,
+    UNIQUE (user_id, email)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_user_reply_mailboxes_default ON user_reply_mailboxes (user_id) WHERE is_default;
+
+-- 仅显式选择的个人邮箱参与回复归因，不从旧任务的 Reply-To 推断归属。
+ALTER TABLE campaigns ADD COLUMN IF NOT EXISTS reply_mailbox_id INTEGER REFERENCES user_reply_mailboxes(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_campaigns_reply_mailbox ON campaigns (reply_mailbox_id) WHERE reply_mailbox_id IS NOT NULL;
+
+-- 配置清除后重建仍分配新版本，防止旧同步任务覆盖新游标。
+CREATE SEQUENCE IF NOT EXISTS reply_imap_revisions;
+-- 收信默认关闭，凭据只存密文。
+CREATE TABLE IF NOT EXISTS reply_imap_settings (
+    mailbox_id      INTEGER PRIMARY KEY REFERENCES user_reply_mailboxes(id) ON DELETE CASCADE,
+    host            TEXT NOT NULL,
+    secret          BYTEA NOT NULL,
+    enabled         BOOLEAN NOT NULL DEFAULT FALSE,
+    uidvalidity     BIGINT NOT NULL DEFAULT 0,
+    last_uid        BIGINT NOT NULL DEFAULT 0,
+    last_sync       TIMESTAMPTZ,
+    last_error      TEXT NOT NULL DEFAULT '',
+    next_sync       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    revision        BIGINT NOT NULL DEFAULT nextval('reply_imap_revisions')
+);
+CREATE INDEX IF NOT EXISTS idx_reply_imap_settings_due ON reply_imap_settings (next_sync, mailbox_id) WHERE enabled;
+
+-- 每次提交保留独立消息标识和收件地址摘要；删除邮箱解除关联，擦除投递记录则一并删除。
+CREATE TABLE IF NOT EXISTS reply_attempts (
+    message_id      TEXT PRIMARY KEY,
+    mailbox_id      INTEGER REFERENCES user_reply_mailboxes(id) ON DELETE SET NULL,
+    campaign_id     INTEGER NOT NULL,
+    subscriber_id   INTEGER NOT NULL,
+    recipient_hash  TEXT NOT NULL,
+    attempt         INTEGER NOT NULL,
+    sent_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    FOREIGN KEY (campaign_id, subscriber_id) REFERENCES campaign_deliveries(campaign_id, subscriber_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_reply_attempts_delivery ON reply_attempts (campaign_id, subscriber_id, attempt DESC);
+CREATE INDEX IF NOT EXISTS idx_reply_attempts_mailbox ON reply_attempts (mailbox_id) WHERE mailbox_id IS NOT NULL;
+
+-- 仅保留回复元数据；同一邮箱按摘要跨游标去重，并防止重复处理同一代的 UID。
+CREATE TABLE IF NOT EXISTS campaign_replies (
+    id              BIGSERIAL PRIMARY KEY,
+    mailbox_id      INTEGER NOT NULL REFERENCES user_reply_mailboxes(id) ON DELETE CASCADE,
+    original_id     TEXT NOT NULL REFERENCES reply_attempts(message_id) ON DELETE CASCADE,
+    reply_hash      TEXT NOT NULL,
+    uidvalidity     BIGINT NOT NULL,
+    uid             BIGINT NOT NULL,
+    kind            TEXT NOT NULL,
+    subject         TEXT NOT NULL DEFAULT '',
+    received_at     TIMESTAMPTZ NOT NULL,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (mailbox_id, reply_hash),
+    UNIQUE (mailbox_id, uidvalidity, uid)
+);
+CREATE INDEX IF NOT EXISTS idx_campaign_replies_original ON campaign_replies (original_id, received_at DESC, id DESC);
+
+DROP TABLE IF EXISTS campaign_delivery_actions CASCADE;
+-- 投递中心按更新时间倒序分页，同一时刻按任务和联系人稳定排序；兼顾指定状态的查询。
+CREATE INDEX IF NOT EXISTS idx_campaign_deliveries_updated ON campaign_deliveries (updated_at DESC, campaign_id DESC, subscriber_id DESC);
+CREATE INDEX IF NOT EXISTS idx_campaign_deliveries_status_updated ON campaign_deliveries (status, updated_at DESC, campaign_id DESC, subscriber_id DESC);
+
+-- 保存每次人工对账或重试前的快照；删除操作员保留记录，擦除投递明细时一并清除。
+CREATE TABLE IF NOT EXISTS campaign_delivery_actions (
+    id                     BIGSERIAL PRIMARY KEY,
+    campaign_id            INTEGER NOT NULL,
+    subscriber_id          INTEGER NOT NULL,
+    action                 TEXT NOT NULL CHECK (action IN ('retry', 'mark_accepted', 'mark_failed')),
+    actor_id               INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    note                   TEXT NOT NULL,
+    previous_status        TEXT NOT NULL,
+    previous_message_id    TEXT NOT NULL,
+    previous_error         TEXT NOT NULL,
+    previous_smtp_code     INTEGER,
+    previous_attempt_count INTEGER NOT NULL,
+    previous_updated_at    TIMESTAMPTZ NOT NULL,
+    created_at             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    FOREIGN KEY (campaign_id, subscriber_id) REFERENCES campaign_deliveries(campaign_id, subscriber_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_campaign_delivery_actions_delivery ON campaign_delivery_actions (campaign_id, subscriber_id, id DESC);
+
+-- 人工重试时记录确认邮箱的摘要，领取前核对地址是否变更；普通投递留空。
+ALTER TABLE campaign_deliveries ADD COLUMN IF NOT EXISTS retry_email_hash TEXT NOT NULL DEFAULT '';
+
+-- 联系人擦除时同步清除标签。联合主键防止重复，反向索引用于按标签查找联系人。
+CREATE TABLE IF NOT EXISTS subscriber_tags (
+    subscriber_id   INTEGER NOT NULL REFERENCES subscribers(id) ON DELETE CASCADE,
+    tag             TEXT NOT NULL CHECK (char_length(tag) BETWEEN 1 AND 40 AND tag ~ '[^[:space:]]'),
+    created_at      TIMESTAMPTZ DEFAULT NOW(),
+    PRIMARY KEY (subscriber_id, tag)
+);
+CREATE INDEX IF NOT EXISTS idx_subscriber_tags_tag ON subscriber_tags (tag, subscriber_id);
+
+-- 分群只保存筛选条件，不复制联系人；名称在同一用户下唯一。
+CREATE TABLE IF NOT EXISTS subscriber_segments (
+    id              SERIAL PRIMARY KEY,
+    user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name            TEXT NOT NULL CHECK (char_length(name) BETWEEN 1 AND 80),
+    filters         JSONB NOT NULL,
+    created_at      TIMESTAMPTZ DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ DEFAULT NOW(),
+    UNIQUE (user_id, name)
+);
+
+-- 导入记录只保存文件信息和汇总计数，删除操作员后仍保留历史记录。
+CREATE TABLE IF NOT EXISTS subscriber_imports (
+    id              BIGSERIAL PRIMARY KEY,
+    user_id         INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    filename        TEXT NOT NULL,
+    format          TEXT NOT NULL,
+    status          TEXT NOT NULL,
+    total           INTEGER DEFAULT 0,
+    imported        INTEGER DEFAULT 0,
+    invalid         INTEGER DEFAULT 0,
+    duplicates      INTEGER DEFAULT 0,
+    existing        INTEGER DEFAULT 0,
+    created_at      TIMESTAMPTZ DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_subscriber_imports_user ON subscriber_imports (user_id, id DESC);
+
+-- 删除操作员或导入批次时保留检测任务，未完成任务按编号恢复。
+CREATE TABLE IF NOT EXISTS email_quality_jobs (
+    id              BIGSERIAL PRIMARY KEY,
+    user_id         INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    import_id       BIGINT REFERENCES subscriber_imports(id) ON DELETE SET NULL,
+    scope           TEXT NOT NULL,
+    total           INTEGER NOT NULL DEFAULT 0,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    finished_at     TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_email_quality_jobs_pending ON email_quality_jobs (id) WHERE finished_at IS NULL;
+
+-- 明细即检测历史；按任务编号而非完成时间取最新结果，防止旧任务晚完成时覆盖新结果。
+CREATE TABLE IF NOT EXISTS email_quality_items (
+    job_id          BIGINT NOT NULL REFERENCES email_quality_jobs(id) ON DELETE CASCADE,
+    subscriber_id   INTEGER NOT NULL REFERENCES subscribers(id) ON DELETE CASCADE,
+    email_hash      TEXT NOT NULL,
+    result          JSONB,
+    checked_at      TIMESTAMPTZ,
+    expires_at      TIMESTAMPTZ,
+    PRIMARY KEY (job_id, subscriber_id)
+);
+CREATE INDEX IF NOT EXISTS idx_email_quality_items_latest ON email_quality_items (subscriber_id, job_id DESC) WHERE checked_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_email_quality_items_pending ON email_quality_items (job_id, subscriber_id) WHERE checked_at IS NULL;
+
+-- 双重确认凭据绑定邮箱摘要，仅记录新的确认，不从历史订阅状态推断或回填。
+CREATE TABLE IF NOT EXISTS subscriber_email_evidence (
+    subscriber_id   INTEGER PRIMARY KEY REFERENCES subscribers(id) ON DELETE CASCADE,
+    email_hash      TEXT NOT NULL,
+    confirmed_at    TIMESTAMPTZ
 );
 
 -- user sessions

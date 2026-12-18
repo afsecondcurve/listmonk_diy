@@ -86,16 +86,21 @@ type subscribersView struct {
 type subscriberView struct {
 	adminView
 
-	IsNew         bool
-	Tab           string
-	Subscriber    models.Subscriber
-	AllLists      []models.List
-	Bounces       []models.Bounce
-	CampaignViews []subCampaignView
-	LinkClicks    []subLinkClick
-	TotalViews    int
-	Charts        types.JSONText
-	TotalClicks   int
+	IsNew             bool
+	Tab               string
+	Subscriber        models.Subscriber
+	AllLists          []models.List
+	Bounces           []models.Bounce
+	QualityHistory    []qualityRow
+	AcceptedCampaigns int
+	CampaignHistory   []contactCampaign
+	HistoryPage       models.PageProps
+	RecentEvents      []contactEvent
+	CampaignViews     []subCampaignView
+	LinkClicks        []subLinkClick
+	TotalViews        int
+	Charts            types.JSONText
+	TotalClicks       int
 }
 
 // subCampaignView and subLinkClick are the parsed rows of a subscriber's activity,
@@ -253,6 +258,15 @@ func (a *App) ViewSubscriberInfo(c *echo.Context) error {
 		Subscriber: out,
 	}
 
+	if err := a.loadContactCampaigns(c, &data); err != nil {
+		return err
+	}
+	if data.CanViewQuality() {
+		data.QualityHistory, err = a.qualityHistory(c.Request().Context(), out.ID)
+		if err != nil {
+			return qualityError(a, c)
+		}
+	}
 	data.Charts, err = a.core.GetSubscriberCharts(out.ID, allLists, listIDs)
 	if err != nil {
 		return err
@@ -268,6 +282,9 @@ func (a *App) ViewSubscriberInfo(c *echo.Context) error {
 		data.TotalClicks += cl.ClickCount
 	}
 
+	if data.CanViewReplies() {
+		return renderPaginated(c, "admin-subscriber", data, data.HistoryPage, len(data.CampaignHistory))
+	}
 	return c.Render(http.StatusOK, "admin-subscriber", data)
 }
 

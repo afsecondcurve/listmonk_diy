@@ -1,0 +1,54 @@
+{{ define "admin-import-history" -}}
+{{ template "admin-header" . }}
+{{- $d := .Data -}}
+{{- $import := URI "/admin/subscribers/import" -}}
+{{ template "breadcrumbs" dict "Root" . "Current" $d.Title "Parents" (list (dict "Label" (.L.T "globals.terms.subscribers") "URL" (URI "/admin/subscribers") "CanLink" ($d.Can "subscribers:get" "subscribers:get_all")) (dict "Label" (.L.T "import.title") "URL" $import "CanLink" true)) }}
+<section>
+	<header class="page-header">
+		<h1 class="page-title">{{ $d.Title }} ({{ $d.Page.Total }})</h1>
+		<a href="{{ $import }}">{{ .L.T "import.title" }}</a>
+	</header>
+	<p class="text-light">{{ .L.T "importHistory.help" }}</p>
+	{{ if $d.Rows }}
+	<div class="card page-content has-table">
+		<div class="table-wrapper">
+			<table style="overflow-wrap:anywhere">
+				<thead><tr>
+					<th>{{ .L.T "globals.fields.file" }}</th>
+					<th>{{ .L.T "globals.fields.username" }}</th>
+					<th>{{ .L.T "globals.fields.createdAt" }}</th>
+					<th>{{ .L.T "globals.fields.status" }}</th>
+					<th>{{ .L.T "importHistory.processed" }}</th>
+					<th>{{ .L.T "workbook.imported" }}</th>
+					<th>{{ .L.T "workbook.invalid" }}</th>
+					<th>{{ .L.T "workbook.duplicates" }}</th>
+					<th>{{ .L.T "workbook.existing" }}</th>
+				</tr></thead>
+				<tbody>
+				{{ range $d.Rows }}
+					<tr>
+						<td><bdi>{{ .Filename }}</bdi><br><small class="text-light">{{ .Format }}</small></td>
+						<td>{{ or .Username "—" }}</td>
+						<td title="{{ ExactDate .CreatedAt }}">{{ NiceDate .CreatedAt true }}</td>
+						<td>{{ if eq .Status "finished" }}{{ $.L.Tc "globals.terms.finished" 1 }}
+							{{ else if eq .Status "failed" }}<span class="text-danger">{{ $.L.T "importHistory.failed" }}</span>
+							{{ else if eq .Status "stopped" }}{{ $.L.T "importHistory.stopped" }}
+							{{ else }}{{ $.L.T "importHistory.pending" }}{{ end }}</td>
+						{{ if eq .Format "xlsx" }}
+							<td>{{ .Total }}</td><td>{{ .Imported }}</td><td>{{ .Invalid }}</td><td>{{ .Duplicates }}</td><td>{{ .Existing }}</td>
+						{{ else }}
+							<td>{{ .Imported }}</td><td>—</td><td>{{ if eq .Status "importing" }}—{{ else }}{{ .Invalid }}{{ end }}</td><td>—</td><td>—</td>
+						{{ end }}
+					</tr>
+				{{ end }}
+				</tbody>
+			</table>
+		</div>
+		{{ template "pagination" $d.Page.Pagination }}
+	</div>
+	{{ else }}
+		<div class="card empty-state"><p>{{ .L.T "importHistory.empty" }}</p><a href="{{ $import }}">{{ .L.T "import.title" }}</a></div>
+	{{ end }}
+</section>
+{{ template "admin-footer" . -}}
+{{ end }}

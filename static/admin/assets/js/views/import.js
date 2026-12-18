@@ -5,13 +5,15 @@ import {
   ListTag,
 } from '../main.js';
 import * as u from '../utils.js';
+import { workbookView } from '../workbook.js';
 
 // Regexp for splitting a log line into [timestamp] [file] [message].
 // 2021/05/01 00:00:00:00 init.go:99: reading config: config.toml
 const reLine = /^([0-9\s:/]+\.[0-9]{6}) (.+?\.go:[0-9]+|\*):\s(.+)$/;
 
-function component() {
+function component(excel = false) {
   return {
+    excel,
     form: {
       mode: 'subscribe',
       subStatus: 'unconfirmed',
@@ -56,6 +58,8 @@ function component() {
     },
 
     get progress() {
+      // 已完成表示处理结束，不代表每一行均成功写入。
+      if (this.status?.status === 'finished') return 100;
       if (!this.status || !(this.status.total > 0)) {
         return 0;
       }
@@ -201,4 +205,5 @@ function component() {
 
 document.addEventListener('alpine:init', () => {
   Alpine.data('importView', component);
+  Alpine.data('workbookView', workbookView);
 }, { once: true });

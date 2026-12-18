@@ -22,6 +22,7 @@ test.describe('Import', () => {
 
     for (const c of cases) {
       await page.goto(IMPORT);
+      await page.getByTestId('import-csv').click();
       await page.getByTestId(`check-${c.mode}`).check();
       await page.getByTestId(`check-${c.subStatus}`).check();
 
@@ -34,7 +35,7 @@ test.describe('Import', () => {
         await selectList(page, 'Default list');
       }
 
-      await page.locator('input[type=file]').setInputFiles(CSV);
+      await page.locator('input[accept=".csv,.zip"]').setInputFiles(CSV);
       await page.getByTestId('btn-upload').click();
 
       // Overwriting the subscription status prompts for confirmation.
@@ -46,6 +47,7 @@ test.describe('Import', () => {
       // page back to the upload form.
       await expect(page.getByTestId('btn-done')).toBeVisible();
       await page.getByTestId('btn-done').click();
+      await page.getByTestId('import-csv').click();
       await expect(page.getByTestId('btn-upload')).toBeVisible();
 
       // 100 imported + 2 seeded subscribers.
@@ -61,9 +63,10 @@ test.describe('Import', () => {
 
     test('fails on a wrong delimiter', async ({ page }) => {
       await page.goto(IMPORT);
+      await page.getByTestId('import-csv').click();
       await selectList(page, 'Default list');
       await page.locator('input[name=delim]').fill('|');
-      await page.locator('input[type=file]').setInputFiles(CSV);
+      await page.locator('input[accept=".csv,.zip"]').setInputFiles(CSV);
       await page.getByTestId('btn-upload').click();
 
       await expect(page.locator('.status .title').first()).toContainText('failed');

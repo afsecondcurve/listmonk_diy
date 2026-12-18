@@ -1,0 +1,37 @@
+{{ define "subscriber-tags" -}}
+{{- $manage := .Data.CanManageSubscriberTags -}}
+<section class="card float subscriber-tags vstack gap-2 mb-6" x-cloak
+	data-base="{{ URI "/admin/subscribers" }}" x-data="subscriberTags($el.dataset.base, {{ .Data.Subscriber.ID }})" :aria-busy="busy">
+	<h5 class="title">{{ .L.T "globals.terms.tags" }}</h5>
+	<div class="tag-items" aria-live="polite">
+		<span class="text-light" x-show="ready && !tags.length">{{ .L.T "subscriberTags.empty" }}</span>
+		<template x-for="tag in tags" :key="tag">
+			<span class="tag-item gap-1">
+				<a :href="filterURL(tag)" x-text="tag"></a>
+				{{ if $manage }}
+				<button type="button" class="small outline" @click="change('remove', tag)" :disabled="busy"
+					data-label="{{ .L.T "globals.buttons.remove" }}" :aria-label="$el.dataset.label + ' ' + tag">{{ .L.T "globals.buttons.remove" }}</button>
+				{{ end }}
+			</span>
+		</template>
+	</div>
+	{{ if $manage }}
+	<form @submit.prevent="change('add', draft)">
+		<input type="text" x-model="draft" required autocomplete="off" list="subscriber-tag-choices"
+			aria-label="{{ .L.T "globals.terms.tags" }}" placeholder="{{ .L.T "subscriberTags.placeholder" }}" :disabled="busy || !ready">
+		<datalist id="subscriber-tag-choices">
+			<template x-for="choice in suggestions" :key="choice"><option :value="choice"></option></template>
+		</datalist>
+		<button type="submit" :disabled="busy || !ready || !draft.trim()">{{ .L.T "globals.buttons.add" }}</button>
+	</form>
+	<small class="text-light">{{ .L.T "subscriberTags.hint" }}</small>
+	{{ else }}
+	<small class="text-light">{{ .L.T "subscriberTags.readOnly" }}</small>
+	{{ end }}
+	<div role="alert" class="text-danger" x-show="error">
+		<span x-show="error === 'invalid'">{{ .L.T "subscriberTags.invalid" }}</span>
+		<span x-show="error === 'limit'">{{ .L.T "subscriberTags.limit" }}</span>
+		<span x-show="error === 'error'">{{ .L.T "subscriberTags.error" }}</span>
+	</div>
+</section>
+{{- end }}

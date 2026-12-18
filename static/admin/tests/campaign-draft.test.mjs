@@ -26,7 +26,7 @@ function page(camp = { id: 1, body: '<p>Hello</p>' }) {
   };
   const source = (file) => readFileSync(new URL(`../assets/js/${file}`, import.meta.url), 'utf8')
     .replace(/^import [^;]+;/gm, '').replace(/^export /gm, '');
-  runInNewContext(`${source('main.js')}\n${source('views/campaign.js')}`, context);
+  runInNewContext(`${source('main.js')}\n${source('campaign-audience.js')}\n${source('views/campaign.js')}`, context);
   document.dispatchEvent(new Event('alpine:init'));
   const app = Object.assign(components.adminApp(), { $store: stores });
   const view = Object.assign(components.campaignView(camp), {

@@ -10,15 +10,17 @@
 	window._importStatus = {{ ToJSON $d.Status }};
 </script>
 
-<section class="import" x-data="importView()">
+<section class="import" x-data="importView({{ if and $show $d.CanImportWorkbook }}true{{ else }}false{{ end }})">
 	<header class="page-header">
 		<h1 class="page-title">{{ .L.T "import.title" }}</h1>
+		<a href="{{ URI "/admin/subscribers/import/history" }}" data-testid="import-history">{{ .L.T "importHistory.title" }}</a>
 	</header>
 
 	<div class="page-content">
 		<!-- Upload form. -->
 		{{ if $show }}
-			<form @submit.prevent="onUpload">
+			{{ if $d.CanImportWorkbook }}{{ template "workbook" . }}{{ end }}
+			<form x-cloak x-show="!excel" @submit.prevent="onUpload">
 				<fieldset class="card">
 					<legend>{{ .L.T "import.title" }}</legend>
 					<div class="row fields">
@@ -142,7 +144,7 @@
 		{{ end }}
 
 		{{ if $show }}
-			<div class="import-help mt-6">
+			<div class="import-help mt-6" x-cloak x-show="!excel">
 				<h6>{{ .L.T "globals.terms.instructions" }}</h6>
 				<p class="text-light">{{ .L.T "import.instructionsHelp" }}</p>
 				<blockquote class="csv-example">

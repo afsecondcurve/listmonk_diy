@@ -29,6 +29,9 @@
 			</div>
 		</div>
 		<div class="col-6 hstack justify-end buttons">
+			{{- if and (not $d.IsNew) $d.CanViewDeliveries }}
+			<a class="button outline external" href="{{ URI "/admin/campaigns/deliveries" }}?subscriber_id={{ $sub.ID }}">{{ Icon "mail" }} {{ .L.T "deliveries.history" }}</a>
+			{{- end }}
 			{{- if and (eq $d.Tab "lists") ($d.Can "subscribers:manage") }}
 				{{ if ne $sub.Status "blocklisted" }}
 				<button type="button" class="outline external" data-testid="btn-send-optin" @click.prevent="onSendOptin" :disabled="!hasOptinSub">{{ Icon "mail" }} {{ .L.T "subscribers.sendOptinConfirm" }}</button>
@@ -46,6 +49,9 @@
 			<a role="tab" href="{{ $base }}" {{ if eq $d.Tab "activity" }}aria-selected="true"{{ end }}>{{ Icon "user" }} {{ .L.T "globals.buttons.view" }}</a>
 			<a role="tab" href="{{ $base }}/edit" {{ if eq $d.Tab "edit" }}aria-selected="true"{{ end }}>{{ Icon "edit-2" }} {{ .L.T "globals.buttons.edit" }}</a>
 			<a role="tab" href="{{ $base }}/lists" {{ if eq $d.Tab "lists" }}aria-selected="true"{{ end }}>{{ Icon "list" }} {{ .L.Tc "globals.terms.lists" 2 }} ({{ len $sub.ParsedLists }})</a>
+			{{- if $d.CanViewReplies }}
+				<a role="tab" href="{{ URI "/admin/subscribers/replies" }}?subscriber_id={{ $sub.ID }}">{{ Icon "mail" }} {{ .L.T "replies.title" }}</a>
+			{{- end }}
 			{{- if $d.Can "bounces:get" }}
 				<a role="tab" href="{{ $base }}/bounces" {{ if eq $d.Tab "bounces" }}aria-selected="true"{{ end }}>{{ Icon "corner-right-down" }} {{ .L.T "globals.terms.bounces" }}</a>
 			{{- end }}
@@ -61,6 +67,14 @@
 	{{- else if eq $d.Tab "bounces" }}
 		{{ template "bounces-table" dict "Root" . }}
 	{{- else if eq $d.Tab "activity" }}
+		{{ if $d.CanViewSubscriberTags }}{{ template "subscriber-tags" . }}{{ end }}
+		{{ if $d.CanViewQuality }}
+		<section class="card mb-6"><h5><a href="{{ URI "/admin/subscribers/quality" }}?subscriber_id={{ $sub.ID }}">{{ .L.T "quality.title" }} →</a></h5>
+		{{ if $d.QualityHistory }}{{ with index $d.QualityHistory 0 }}
+		<p>{{ $.L.T "quality.last" }} · {{ NiceDate .Checked true }} · {{ $.L.T (printf "quality.%s" .Status) }} · {{ if .Expired }}{{ $.L.T "quality.expired" }}{{ else }}{{ $.L.T "quality.expires" }} {{ NiceDate .Expires true }}{{ end }}</p>
+		{{ range .Result.Reasons }}<span class="badge">{{ $.L.T (printf "quality.reason.%s" .) }}</span> {{ end }}
+		{{ end }}{{ else }}{{ .L.T "quality.unchecked" }}{{ end }}</section>
+		{{ end }}
 		{{ template "subscriber-info" . }}
 	{{- end }}
 </section>

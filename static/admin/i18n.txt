@@ -9,6 +9,12 @@ campaigns.audienceError
 campaigns.audienceEmpty
 campaigns.confirmAudience
 campaigns.confirmScheduleAudience
+campaigns.replyAddress
+campaigns.replyChannel
+campaigns.replyCustom
+replyIMAP.required
+replyIMAP.confirmClear
+replyIMAP.error
 globals.terms.all
 globals.buttons.back
 globals.buttons.cancel
