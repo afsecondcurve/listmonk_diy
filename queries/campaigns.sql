@@ -346,8 +346,20 @@ SELECT COALESCE(link_clicks.campaign_id, 0) AS campaign_id,
     ORDER BY link_clicks.id ASC LIMIT $2 OFFSET $3;
 
 -- name: next-campaign-subscribers
--- 内存游标只负责一次运行内的翻页，不能代替投递状态。
-SELECT s.* FROM campaign_deliveries d JOIN subscribers s ON s.id=d.subscriber_id
+-- 内存游标只负责一次运行内的翻页，不能代替投递状态；随信附带名单订阅供模板使用（.Subscriber.Lists）。
+SELECT s.*, COALESCE(subLists.lists, '[]') AS lists
+FROM campaign_deliveries d JOIN subscribers s ON s.id=d.subscriber_id
+LEFT JOIN LATERAL (
+    SELECT JSON_AGG(JSON_BUILD_OBJECT(
+        'id', l.id, 'name', l.name, 'type', l.type, 'optin', l.optin,
+        'subscription_status', sl.status,
+        'subscription_created_at', sl.created_at,
+        'subscription_updated_at', sl.updated_at
+    ) ORDER BY sl.created_at, sl.list_id) AS lists
+    FROM subscriber_lists sl
+    JOIN lists l ON (l.id = sl.list_id)
+    WHERE sl.subscriber_id = s.id
+) subLists ON TRUE
 WHERE d.campaign_id=$1 AND d.status='pending' AND d.subscriber_id>$2
     AND EXISTS (SELECT 1 FROM campaigns WHERE id=$1 AND status='running')
 ORDER BY d.subscriber_id LIMIT $3;
