@@ -78,6 +78,10 @@ type Queries struct {
 	GetArchivedCampaigns  *sqlx.Stmt `query:"get-archived-campaigns"`
 	CampaignHasLists      *sqlx.Stmt `query:"campaign-has-lists"`
 	CampaignAudience      *sqlx.Stmt `query:"campaign-audience"`
+	DeliveryReport        *sqlx.Stmt `query:"delivery-report"`
+	ClaimDelivery         *sqlx.Stmt `query:"claim-delivery"`
+	FinishDelivery        *sqlx.Stmt `query:"finish-delivery"`
+	RecoverDeliveries     *sqlx.Stmt `query:"recover-deliveries"`
 
 	GetCampaignActivity       *sqlx.Stmt `query:"get-campaign-activity"`
 	GetCampaignActivityEvents *sqlx.Stmt `query:"get-campaign-activity-events"`
@@ -97,12 +101,10 @@ type Queries struct {
 	GetCampaignTotalClickCounts *sqlx.Stmt `query:"get-campaign-total-click-counts"`
 
 	NextCampaigns            *sqlx.Stmt `query:"next-campaigns"`
-	GetRunningCampaign       *sqlx.Stmt `query:"get-running-campaign"`
 	NextCampaignSubscribers  *sqlx.Stmt `query:"next-campaign-subscribers"`
 	GetOneCampaignSubscriber *sqlx.Stmt `query:"get-one-campaign-subscriber"`
 	UpdateCampaign           *sqlx.Stmt `query:"update-campaign"`
 	UpdateCampaignStatus     *sqlx.Stmt `query:"update-campaign-status"`
-	UpdateCampaignCounts     *sqlx.Stmt `query:"update-campaign-counts"`
 	UpdateCampaignArchive    *sqlx.Stmt `query:"update-campaign-archive"`
 	RegisterCampaignView     *sqlx.Stmt `query:"register-campaign-view"`
 	DeleteCampaign           *sqlx.Stmt `query:"delete-campaign"`

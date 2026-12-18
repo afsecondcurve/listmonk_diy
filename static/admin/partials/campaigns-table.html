@@ -180,6 +180,9 @@
 							{{- end }}
 						</div>
 						{{- end }}
+						{{- if $d.CanViewDeliveries }}
+							<div><a class="text-8" href="{{ $base }}/{{ .ID }}/deliveries">{{ $root.L.T "deliveries.title" }}</a></div>
+						{{- end }}
 					</td>
 					<td class="stats analytics" data-label="{{ $root.L.T "campaigns.engagement" }}">
 						{{- if $isDraft }}

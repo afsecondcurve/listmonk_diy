@@ -197,7 +197,7 @@ SELECT COUNT(DISTINCT sl.subscriber_id)
 FROM subscriber_lists sl
 JOIN lists l ON l.id = sl.list_id
 JOIN subscribers s ON s.id = sl.subscriber_id
-WHERE sl.list_id = ANY($1::INT[]) AND s.status != 'blocklisted'
+WHERE sl.list_id = ANY($1::INT[]) AND s.status = 'enabled'
     AND CASE
         WHEN $2 = 'optin' THEN sl.status = 'unconfirmed' AND l.optin = 'double'
         WHEN l.optin = 'double' THEN sl.status = 'confirmed'
@@ -205,16 +205,17 @@ WHERE sl.list_id = ANY($1::INT[]) AND s.status != 'blocklisted'
     END;
 
 -- name: next-campaigns
--- Retrieves campaigns that are running (or scheduled and the time's up) and need
--- to be processed. It updates the to_send count and max_subscriber_id of the campaign,
--- that is, the total number of subscribers to be processed across all lists of a campaign.
--- Also saves sent counts and resume checkpoints for active campaigns.
--- In addition, it finds the max_subscriber_id, the upper limit across all lists of
--- a campaign. This is used to fetch and slice subscribers for the campaign in next-campaign-subscribers.
-WITH invalid AS (
+-- 首次扫描冻结名单；旧版启动过的任务没有可信的逐封检查点，隔离等待人工核对。
+WITH legacy AS (
+    UPDATE campaigns SET status='paused', updated_at=NOW()
+    WHERE NOT delivery_initialized AND (started_at IS NOT NULL OR sent>0 OR last_subscriber_id>0)
+        AND status IN ('running','scheduled')
+    RETURNING id
+), invalid AS (
     -- Scheduled campaigns with no valid lists, force-switch to draft.
     UPDATE campaigns SET status = 'draft', updated_at = NOW()
     WHERE status = 'scheduled' AND NOT(id = ANY($1::INT[]))
+        AND NOT EXISTS (SELECT 1 FROM legacy WHERE legacy.id=campaigns.id)
         AND NOT EXISTS (SELECT 1 FROM campaign_lists WHERE campaign_id = campaigns.id AND list_id IS NOT NULL)
     RETURNING id
 ),
@@ -228,6 +229,8 @@ camps AS (
         AND NOT EXISTS (SELECT 1 FROM invalid WHERE invalid.id = campaigns.id)
     ))
     AND NOT(campaigns.id = ANY($1::INT[]))
+    AND NOT EXISTS (SELECT 1 FROM legacy WHERE legacy.id=campaigns.id)
+    FOR UPDATE OF campaigns SKIP LOCKED
 ),
 campLists AS (
     -- Get the list_ids and their optin statuses for the campaigns found in the previous step.
@@ -241,8 +244,9 @@ campMedia AS (
     WHERE campaign_id = ANY(SELECT id FROM camps) AND media_id IS NOT NULL
     GROUP BY campaign_id
 ),
-counts AS (
-    SELECT camps.id AS campaign_id, COUNT(DISTINCT sl.subscriber_id) AS to_send, COALESCE(MAX(sl.subscriber_id), 0) AS max_subscriber_id
+recipients AS (
+    INSERT INTO campaign_deliveries (campaign_id,subscriber_id,messenger)
+    SELECT DISTINCT camps.id, sl.subscriber_id, camps.messenger
     FROM camps
     JOIN campLists cl ON cl.campaign_id = camps.id
     JOIN subscriber_lists sl ON sl.list_id = cl.list_id
@@ -253,35 +257,36 @@ counts AS (
                 ELSE sl.status != 'unsubscribed'
             END
         )
-    JOIN subscribers s ON (s.id = sl.subscriber_id AND s.status != 'blocklisted')
-    GROUP BY camps.id
+    JOIN subscribers s ON (s.id = sl.subscriber_id AND s.status = 'enabled')
+    WHERE NOT camps.delivery_initialized
+    ON CONFLICT (campaign_id,subscriber_id) DO NOTHING
+    RETURNING campaign_id,subscriber_id
 ),
-updateCounts AS (
-    WITH uc (campaign_id, sent_count, last_sub_id) AS (SELECT * FROM unnest($1::INT[], $2::INT[], $3::INT[]))
-    UPDATE campaigns
-    SET sent = sent + uc.sent_count, last_subscriber_id = GREATEST(campaigns.last_subscriber_id, uc.last_sub_id)
-    FROM uc WHERE campaigns.id = uc.campaign_id
+counts AS (
+    SELECT campaign_id, COUNT(*) AS n, MAX(subscriber_id) AS last_id
+    FROM recipients GROUP BY campaign_id
 ),
 u AS (
-    -- For each campaign, update the to_send count and set the max_subscriber_id.
     UPDATE campaigns AS ca
-    SET to_send = co.to_send,
-        status = (CASE WHEN status != 'running' THEN 'running' ELSE status END),
-        max_subscriber_id = co.max_subscriber_id,
-        started_at=(CASE WHEN ca.started_at IS NULL THEN NOW() ELSE ca.started_at END)
-    FROM (SELECT * FROM counts) co
-    WHERE ca.id = co.campaign_id
+    SET to_send = CASE WHEN ca.delivery_initialized THEN ca.to_send ELSE ca.sent + COALESCE(co.n,0) END,
+        status = 'running', delivery_initialized = true,
+        max_subscriber_id = COALESCE(co.last_id,ca.max_subscriber_id),
+        started_at=COALESCE(ca.started_at,NOW())
+    FROM camps c LEFT JOIN counts co ON co.campaign_id=c.id
+    WHERE ca.id = c.id
+    RETURNING ca.*
 )
-SELECT camps.*, campMedia.media_id,
+SELECT u.*, camps.template_body, campMedia.media_id,
     ARRAY(SELECT lists.uuid FROM campaign_lists JOIN lists ON lists.id = campaign_lists.list_id
           WHERE campaign_lists.campaign_id = camps.id ORDER BY lists.id) AS list_uuids
-FROM camps LEFT JOIN campMedia ON (campMedia.campaign_id = camps.id);
+FROM camps JOIN u ON u.id=camps.id LEFT JOIN campMedia ON (campMedia.campaign_id = camps.id);
 
 -- name: get-campaign-analytics-unique-counts
 WITH uniqIDs AS (
     SELECT DISTINCT ON(subscriber_id, campaign_id) subscriber_id, campaign_id, DATE_TRUNC($4::TEXT, created_at) AS "timestamp"
     FROM %s
     WHERE campaign_id=ANY($1) AND created_at >= $2 AND created_at <= $3
+        AND subscriber_id IS NOT NULL
     ORDER BY subscriber_id, campaign_id, "timestamp"
 )
 SELECT COUNT(*) AS "count", campaign_id, "timestamp"
@@ -340,63 +345,50 @@ SELECT COALESCE(link_clicks.campaign_id, 0) AS campaign_id,
     WHERE link_clicks.created_at >= $1
     ORDER BY link_clicks.id ASC LIMIT $2 OFFSET $3;
 
--- name: get-running-campaign
--- Returns the metadata for a running campaign that is required by next-campaign-subscribers to retrieve
--- a batch of campaign subscribers for processing.
-SELECT campaigns.id AS campaign_id, campaigns.type as campaign_type, max_subscriber_id, lists.id AS list_id
-    FROM campaigns
-    JOIN campaign_lists ON (campaign_lists.campaign_id = campaigns.id)
-    JOIN lists ON (lists.id = campaign_lists.list_id)
-    WHERE campaigns.id = $1 AND campaigns.status='running';
-
 -- name: next-campaign-subscribers
--- Returns a batch of subscribersafter the runtime cursor ($3). last_subscriber_id is updated
--- based on actual sends and not mere fetch.
--- In previous versions, get-running-campaign + this was a single query spread across multiple
--- CTEs, but despite numerous permutations and combinations, Postgres query planner simply would not use
--- the right indexes on subscriber_lists when the JOIN or ids were referenced dynamically from campLists
--- (be it a CTE or various kinds of joins). However, statically providing the list IDs to JOIN on ($5::INT[])
--- the query planner works as expected. The difference is staggering. ~15 seconds on a subscribers table with 15m
--- rows and a subscriber_lists table with 70 million rows when fetching subscribers for a campaign with a single list,
--- vs. a few million seconds using this current approach.
-WITH campLists AS (
-    SELECT lists.id AS list_id, optin FROM lists
-    LEFT JOIN campaign_lists ON campaign_lists.list_id = lists.id
-    WHERE campaign_lists.campaign_id = $1
-),
-subs AS (
-    SELECT s.*
-    FROM (
-        SELECT DISTINCT s.id
-        FROM subscriber_lists sl
-        JOIN campLists ON sl.list_id = campLists.list_id
-        JOIN subscribers s ON s.id = sl.subscriber_id
-        WHERE
-            sl.list_id = ANY($5::INT[])
-            -- In-memory fetch cursor.
-            AND s.id > $3
-             -- max_subscriber_id
-            AND s.id <= $4
-             -- Subscriber should not be blacklisted.
-            AND s.status != 'blocklisted'
-            AND (
-                -- If it's an optin campaign and the list is double-optin, only pick unconfirmed subscribers.
-                ($2 = 'optin' AND sl.status = 'unconfirmed' AND campLists.optin = 'double')
-                OR (
-                    -- It is a regular campaign.
-                    $2 != 'optin' AND (
-                        -- It is a double optin list. Only pick confirmed subscribers.
-                        (campLists.optin = 'double' AND sl.status = 'confirmed') OR
+-- 内存游标只负责一次运行内的翻页，不能代替投递状态。
+SELECT s.* FROM campaign_deliveries d JOIN subscribers s ON s.id=d.subscriber_id
+WHERE d.campaign_id=$1 AND d.status='pending' AND d.subscriber_id>$2
+    AND EXISTS (SELECT 1 FROM campaigns WHERE id=$1 AND status='running')
+ORDER BY d.subscriber_id LIMIT $3;
 
-                        -- It is a single optin list. Pick all non-unsubscribed subscribers.
-                        (campLists.optin != 'double' AND sl.status != 'unsubscribed')
-                    )
-                )
-            )
-        ORDER BY s.id LIMIT $6
-    ) subIDs JOIN subscribers s ON (s.id = subIDs.id) ORDER BY s.id
+-- name: claim-delivery
+-- 提交前原子领取，按实际地址和当前订阅再检查一次。暂停时不消耗待处理记录。
+WITH candidate AS (
+    SELECT c.id, c.messenger, EXISTS (
+        SELECT 1 FROM subscribers s JOIN subscriber_lists sl ON s.id=sl.subscriber_id
+        JOIN lists l ON l.id=sl.list_id JOIN campaign_lists cl ON cl.list_id=l.id
+        WHERE cl.campaign_id=c.id AND s.id=$2 AND s.status='enabled' AND s.email=$3
+          AND CASE WHEN c.type='optin' THEN l.optin='double' AND sl.status='unconfirmed'
+                   WHEN l.optin='double' THEN sl.status='confirmed' ELSE sl.status!='unsubscribed' END
+    ) AS eligible FROM campaigns c WHERE c.id=$1 AND c.status='running' FOR SHARE
 )
-SELECT * FROM subs;
+UPDATE campaign_deliveries d SET
+    status=CASE WHEN NOT c.eligible THEN 'skipped' WHEN $5::text<>'' THEN 'failed' ELSE 'processing' END,
+    error_message=CASE WHEN NOT c.eligible THEN 'ineligible' ELSE $5 END,
+    attempt_count=CASE WHEN c.eligible AND $5='' THEN 1 ELSE 0 END,
+    messenger=c.messenger, message_id=CASE WHEN c.eligible THEN $4 ELSE '' END,
+    claimed_at=NOW(),updated_at=NOW()
+FROM candidate c WHERE d.campaign_id=c.id AND d.subscriber_id=$2 AND d.status='pending'
+RETURNING d.status;
+
+-- name: finish-delivery
+-- 结果和累计发送量同一语句提交；重复完成不重复计数。
+WITH done AS (
+    UPDATE campaign_deliveries SET status=$3, smtp_code=NULLIF($4::int,0), error_message=$5,
+        accepted_at=CASE WHEN $3='accepted' THEN NOW() END,updated_at=NOW()
+    WHERE campaign_id=$1 AND subscriber_id=$2 AND status='processing'
+    RETURNING campaign_id,status
+), counted AS (
+    UPDATE campaigns SET sent=sent+1,updated_at=NOW() FROM done
+    WHERE campaigns.id=done.campaign_id AND done.status='accepted'
+)
+SELECT COUNT(*) FROM done;
+
+-- name: recover-deliveries
+-- 启动时或本任务的全部工作线程已结束后执行。结果不明时禁止自动重投。
+UPDATE campaign_deliveries SET status='unknown', error_message='interrupted', updated_at=NOW()
+WHERE status='processing' AND ($1::int=0 OR campaign_id=$1);
 
 -- name: delete-campaign-views
 DELETE FROM campaign_views WHERE created_at < $1;
@@ -440,34 +432,37 @@ WITH camp AS (
         archive_meta=$18,
         body_source=$20,
         updated_at=NOW()
-    WHERE id = $1 RETURNING id
+    WHERE id = $1 AND status IN ('draft','paused','scheduled') AND (
+        NOT delivery_initialized OR ARRAY(
+            SELECT list_id FROM campaign_lists WHERE campaign_id=$1 AND list_id IS NOT NULL ORDER BY list_id
+        ) = ARRAY(SELECT DISTINCT id FROM unnest($14::int[]) AS ids(id) ORDER BY id)
+    ) RETURNING id
 ),
 clists AS (
     -- Reset list relationships
-    DELETE FROM campaign_lists WHERE campaign_id = $1 AND (list_id IS NULL OR NOT(list_id = ANY($14)))
+    DELETE FROM campaign_lists WHERE campaign_id = (SELECT id FROM camp) AND (list_id IS NULL OR NOT(list_id = ANY($14)))
 ),
 med AS (
-    DELETE FROM campaign_media WHERE campaign_id = $1
+    DELETE FROM campaign_media WHERE campaign_id = (SELECT id FROM camp)
     AND ( media_id IS NULL or NOT(media_id = ANY($19))) RETURNING media_id
 ),
 medi AS (
     INSERT INTO campaign_media (campaign_id, media_id, filename)
-        (SELECT $1 AS campaign_id, id, filename FROM media WHERE id=ANY($19::INT[]))
+        (SELECT camp.id, media.id, media.filename FROM media CROSS JOIN camp WHERE media.id=ANY($19::INT[]))
         ON CONFLICT (campaign_id, media_id) DO NOTHING
 )
-INSERT INTO campaign_lists (campaign_id, list_id, list_name)
-    (SELECT $1 as campaign_id, id, name FROM lists WHERE id=ANY($14::INT[]))
-    ON CONFLICT (campaign_id, list_id) DO UPDATE SET list_name = EXCLUDED.list_name;
-
--- name: update-campaign-counts
-UPDATE campaigns SET
-    to_send=(CASE WHEN $2 != 0 THEN $2 ELSE to_send END),
-    sent=sent+$3,
-    last_subscriber_id=GREATEST(last_subscriber_id, $4),
-    updated_at=NOW()
-WHERE id=$1;
+, selected_lists AS (
+    INSERT INTO campaign_lists (campaign_id, list_id, list_name)
+        SELECT camp.id, lists.id, lists.name FROM lists CROSS JOIN camp WHERE lists.id=ANY($14::INT[])
+        ON CONFLICT (campaign_id, list_id) DO UPDATE SET list_name = EXCLUDED.list_name
+)
+SELECT id FROM camp;
 
 -- name: update-campaign-status
+WITH cancelled AS (
+    UPDATE campaign_deliveries SET status='skipped',error_message='cancelled',updated_at=NOW()
+    WHERE campaign_id=$1 AND $2='cancelled' AND status='pending'
+)
 UPDATE campaigns SET
     status=(
         CASE
@@ -476,8 +471,14 @@ UPDATE campaigns SET
         END
     ),
     updated_at=NOW()
-WHERE id = $1 AND (
-    $2 NOT IN ('running', 'scheduled') OR EXISTS (
+WHERE id=$1
+    AND ($2 <> 'paused' OR status='running')
+    AND ($2 <> 'finished' OR (status='running' AND NOT EXISTS (
+        SELECT 1 FROM campaign_deliveries WHERE campaign_id=$1 AND status IN ('pending','processing')
+    )))
+    AND ($2 NOT IN ('running','scheduled') OR delivery_initialized OR
+        (started_at IS NULL AND sent=0 AND last_subscriber_id=0))
+    AND ($2 NOT IN ('running', 'scheduled') OR EXISTS (
         SELECT 1 FROM campaign_lists WHERE campaign_id = campaigns.id AND list_id IS NOT NULL
     )
 );

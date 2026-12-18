@@ -123,6 +123,8 @@ CREATE TABLE campaigns (
     sent               INT NOT NULL DEFAULT 0,
     max_subscriber_id  INT NOT NULL DEFAULT 0,
     last_subscriber_id INT NOT NULL DEFAULT 0,
+    -- 首次收件人快照已冻结，即使快照为空也不能在恢复时重新选人。
+    delivery_initialized BOOLEAN NOT NULL DEFAULT false,
 
     -- Publishing.
     archive             BOOLEAN NOT NULL DEFAULT false,
@@ -153,6 +155,29 @@ CREATE TABLE campaign_lists (
 CREATE UNIQUE INDEX ON campaign_lists (campaign_id, list_id);
 DROP INDEX IF EXISTS idx_camp_lists_camp_id; CREATE INDEX idx_camp_lists_camp_id ON campaign_lists(campaign_id);
 DROP INDEX IF EXISTS idx_camp_lists_list_id; CREATE INDEX idx_camp_lists_list_id ON campaign_lists(list_id);
+
+DROP TABLE IF EXISTS campaign_deliveries CASCADE;
+-- 每个任务与联系人只保留一条投递状态，删除任务或联系人时一并清除。
+CREATE TABLE IF NOT EXISTS campaign_deliveries (
+    campaign_id    INTEGER NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    subscriber_id  INTEGER NOT NULL REFERENCES subscribers(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    -- accepted 仅表示通道已接受，不代表最终送达；unknown 不可当成明确失败重发。
+    status         TEXT NOT NULL DEFAULT 'pending'
+                   CHECK (status IN ('pending', 'processing', 'accepted', 'failed', 'unknown', 'skipped')),
+    attempt_count  INTEGER NOT NULL DEFAULT 0,
+    messenger      TEXT NOT NULL DEFAULT '',
+    message_id     TEXT NOT NULL DEFAULT '',
+    smtp_code      INTEGER,
+    error_message  TEXT NOT NULL DEFAULT '',
+    claimed_at     TIMESTAMPTZ,
+    accepted_at    TIMESTAMPTZ,
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (campaign_id, subscriber_id)
+);
+-- 按状态分页领取或查询；单独索引联系人，避免级联删除时扫描全表。
+CREATE INDEX IF NOT EXISTS idx_campaign_deliveries_status ON campaign_deliveries (campaign_id, status, subscriber_id);
+CREATE INDEX IF NOT EXISTS idx_campaign_deliveries_subscriber ON campaign_deliveries (subscriber_id);
 
 DROP TABLE IF EXISTS campaign_views CASCADE;
 CREATE TABLE campaign_views (

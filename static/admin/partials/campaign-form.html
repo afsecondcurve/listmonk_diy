@@ -27,8 +27,13 @@
 
 			<fieldset class="card">
 				<legend>{{ $root.L.T "globals.terms.lists" }}</legend>
-				{{ template "list-selector" dict "Root" $root "Model" "form.lists" "ListID" "campaign-lists" "Placeholder" "campaigns.sendToLists" "Disabled" "!canEdit" }}
-				{{- if $canManage }}
+				{{ if $root.Data.Campaign.DeliveryInitialized }}
+					{{ template "list-selector" dict "Root" $root "Model" "form.lists" "ListID" "campaign-lists" "Placeholder" "campaigns.sendToLists" "Disabled" "true" }}
+					<small data-hint>{{ $root.L.T "deliveries.frozen" }}</small>
+				{{ else }}
+					{{ template "list-selector" dict "Root" $root "Model" "form.lists" "ListID" "campaign-lists" "Placeholder" "campaigns.sendToLists" "Disabled" "!canEdit" }}
+				{{ end }}
+				{{- if and $canManage (not $root.Data.Campaign.DeliveryInitialized) }}
 				<small data-hint role="status" x-effect="if (form.status === 'draft' || form.status === 'scheduled') estimateAudience()" x-text="audienceHint"></small>
 				{{- end }}
 			</fieldset>

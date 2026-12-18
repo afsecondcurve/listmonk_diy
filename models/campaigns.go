@@ -64,27 +64,28 @@ type Campaign struct {
 	Base
 	CampaignMeta
 
-	UUID              string          `db:"uuid" json:"uuid"`
-	Type              string          `db:"type" json:"type"`
-	Name              string          `db:"name" json:"name"`
-	Subject           string          `db:"subject" json:"subject"`
-	FromEmail         string          `db:"from_email" json:"from_email"`
-	Body              string          `db:"body" json:"body"`
-	BodySource        null.String     `db:"body_source" json:"body_source"`
-	AltBody           null.String     `db:"altbody" json:"altbody"`
-	SendAt            null.Time       `db:"send_at" json:"send_at"`
-	Status            string          `db:"status" json:"status"`
-	ContentType       string          `db:"content_type" json:"content_type"`
-	Tags              pq.StringArray  `db:"tags" json:"tags"`
-	Headers           Headers         `db:"headers" json:"headers"`
-	Attribs           JSON            `db:"attribs" json:"attribs"`
-	TemplateID        null.Int        `db:"template_id" json:"template_id"`
-	Messenger         string          `db:"messenger" json:"messenger"`
-	Archive           bool            `db:"archive" json:"archive"`
-	ArchiveSlug       null.String     `db:"archive_slug" json:"archive_slug"`
-	ArchiveTemplateID null.Int        `db:"archive_template_id" json:"archive_template_id"`
-	ArchiveMeta       json.RawMessage `db:"archive_meta" json:"archive_meta"`
-	LastSubscriberID  int             `db:"last_subscriber_id" json:"-"`
+	UUID                string          `db:"uuid" json:"uuid"`
+	Type                string          `db:"type" json:"type"`
+	Name                string          `db:"name" json:"name"`
+	Subject             string          `db:"subject" json:"subject"`
+	FromEmail           string          `db:"from_email" json:"from_email"`
+	Body                string          `db:"body" json:"body"`
+	BodySource          null.String     `db:"body_source" json:"body_source"`
+	AltBody             null.String     `db:"altbody" json:"altbody"`
+	SendAt              null.Time       `db:"send_at" json:"send_at"`
+	Status              string          `db:"status" json:"status"`
+	ContentType         string          `db:"content_type" json:"content_type"`
+	Tags                pq.StringArray  `db:"tags" json:"tags"`
+	Headers             Headers         `db:"headers" json:"headers"`
+	Attribs             JSON            `db:"attribs" json:"attribs"`
+	TemplateID          null.Int        `db:"template_id" json:"template_id"`
+	Messenger           string          `db:"messenger" json:"messenger"`
+	Archive             bool            `db:"archive" json:"archive"`
+	ArchiveSlug         null.String     `db:"archive_slug" json:"archive_slug"`
+	ArchiveTemplateID   null.Int        `db:"archive_template_id" json:"archive_template_id"`
+	ArchiveMeta         json.RawMessage `db:"archive_meta" json:"archive_meta"`
+	LastSubscriberID    int             `db:"last_subscriber_id" json:"-"`
+	DeliveryInitialized bool            `db:"delivery_initialized" json:"-"`
 
 	// TemplateBody is joined in from templates by the next-campaigns query.
 	TemplateBody        string       `db:"template_body" json:"-"`

@@ -1,6 +1,10 @@
 package main
 
 import (
+	"database/sql"
+	"errors"
+	"fmt"
+
 	"github.com/gofrs/uuid/v5"
 	"github.com/knadh/listmonk/internal/core"
 	"github.com/knadh/listmonk/internal/manager"
@@ -17,13 +21,6 @@ type store struct {
 	media   media.Store
 }
 
-type runningCamp struct {
-	CampaignID      int    `db:"campaign_id"`
-	CampaignType    string `db:"campaign_type"`
-	MaxSubscriberID int    `db:"max_subscriber_id"`
-	ListID          int    `db:"list_id"`
-}
-
 func newManagerStore(q *models.Queries, c *core.Core, m media.Store) *store {
 	return &store{
 		queries: q,
@@ -32,12 +29,10 @@ func newManagerStore(q *models.Queries, c *core.Core, m media.Store) *store {
 	}
 }
 
-// NextCampaigns retrieves active campaigns ready to be processed excluding
-// campaigns that are also being processed. It also persists sent counts and
-// resume checkpoints for campaigns being processed.
-func (s *store) NextCampaigns(currentIDs []int64, sentCounts []int64, lastSubIDs []int64) ([]*models.Campaign, error) {
+// NextCampaigns 首次启动原子冻结收件名单，恢复时复用已有快照。
+func (s *store) NextCampaigns(currentIDs []int64) ([]*models.Campaign, error) {
 	var out []*models.Campaign
-	err := s.queries.NextCampaigns.Select(&out, pq.Int64Array(currentIDs), pq.Int64Array(sentCounts), pq.Int64Array(lastSubIDs))
+	err := s.queries.NextCampaigns.Select(&out, pq.Int64Array(currentIDs))
 	return out, err
 }
 
@@ -46,22 +41,8 @@ func (s *store) NextCampaigns(currentIDs []int64, sentCounts []int64, lastSubIDs
 // and every batch takes the last ID of the last batch and fetches the next
 // batch above that.
 func (s *store) NextSubscribers(campID, lastFetchedID, limit int) ([]models.Subscriber, error) {
-	var camps []runningCamp
-	if err := s.queries.GetRunningCampaign.Select(&camps, campID); err != nil {
-		return nil, err
-	}
-
-	var listIDs []int
-	for _, c := range camps {
-		listIDs = append(listIDs, c.ListID)
-	}
-
-	if len(listIDs) == 0 {
-		return nil, nil
-	}
-
 	var out []models.Subscriber
-	err := s.queries.NextCampaignSubscribers.Select(&out, camps[0].CampaignID, camps[0].CampaignType, lastFetchedID, camps[0].MaxSubscriberID, pq.Array(listIDs), limit)
+	err := s.queries.NextCampaignSubscribers.Select(&out, campID, lastFetchedID, limit)
 	return out, err
 }
 
@@ -74,13 +55,39 @@ func (s *store) GetCampaign(campID int) (*models.Campaign, error) {
 
 // UpdateCampaignStatus updates a campaign's status.
 func (s *store) UpdateCampaignStatus(campID int, status string) error {
-	_, err := s.queries.UpdateCampaignStatus.Exec(campID, status)
+	res, err := s.queries.UpdateCampaignStatus.Exec(campID, status)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return fmt.Errorf("campaign %d: status transition to %s not applied", campID, status)
+	}
 	return err
 }
 
-// UpdateCampaignCounts updates a campaign's status.
-func (s *store) UpdateCampaignCounts(campID int, toSend int, sent int, lastSubID int) error {
-	_, err := s.queries.UpdateCampaignCounts.Exec(campID, toSend, sent, lastSubID)
+// ClaimDelivery 只有持久化成功并处于 processing 的唯一领取者可以提交。
+func (s *store) ClaimDelivery(campID int, sub models.Subscriber, messageID, failure string) (bool, error) {
+	var state string
+	err := s.queries.ClaimDelivery.Get(&state, campID, sub.ID, sub.Email, messageID, failure)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return state == "processing", err
+}
+
+func (s *store) FinishDelivery(campID, subID int, status string, code int, reason string) error {
+	var n int
+	if err := s.queries.FinishDelivery.Get(&n, campID, subID, status, code, reason); err != nil {
+		return err
+	}
+	if n != 1 {
+		return fmt.Errorf("delivery no longer processing: campaign %d subscriber %d", campID, subID)
+	}
+	return nil
+}
+
+func (s *store) RecoverDeliveries(campID int) error {
+	_, err := s.queries.RecoverDeliveries.Exec(campID)
 	return err
 }
 

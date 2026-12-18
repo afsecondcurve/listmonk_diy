@@ -271,6 +271,24 @@ func main() {
 	// Start cronjobs.
 	initCron(core, db)
 
+	if !ko.Bool("passive") {
+		// 恢复前确保同一数据库只有一个主动调度器。独立连接不占用业务池配额。
+		lockDB := initDB()
+		defer lockDB.Close()
+		conn, err := lockDB.Conn(context.Background())
+		if err != nil {
+			lo.Fatalf("campaign scheduler connection: %v", err)
+		}
+		defer conn.Close()
+		if err := lockCampaignScheduler(conn); err != nil {
+			lo.Fatal(err)
+		}
+		if _, err := queries.RecoverDeliveries.Exec(0); err != nil {
+			lo.Fatalf("campaign delivery recovery: %v", err)
+		}
+		go monitorCampaignScheduler(conn)
+	}
+
 	// Start the campaign manager workers. The campaign batches (fetch from DB, push out
 	// messages) get processed at the specified interval.
 	go mgr.Run()

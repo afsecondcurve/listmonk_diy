@@ -218,7 +218,8 @@ func (c *Core) CreateCampaign(o models.Campaign, listIDs []int, mediaIDs []int) 
 
 // UpdateCampaign updates a campaign.
 func (c *Core) UpdateCampaign(id int, o models.Campaign, listIDs []int, mediaIDs []int) (models.Campaign, error) {
-	_, err := c.q.UpdateCampaign.Exec(id,
+	var updatedID int
+	err := c.q.UpdateCampaign.Get(&updatedID, id,
 		o.Name,
 		o.Subject,
 		o.FromEmail,
@@ -238,6 +239,9 @@ func (c *Core) UpdateCampaign(id int, o models.Campaign, listIDs []int, mediaIDs
 		o.ArchiveMeta,
 		pq.Array(mediaIDs),
 		o.BodySource)
+	if err == sql.ErrNoRows {
+		return models.Campaign{}, echo.NewHTTPError(http.StatusConflict, c.i18n.T("deliveries.frozen"))
+	}
 	if err != nil {
 		c.log.Printf("error updating campaign: %v", err)
 		return models.Campaign{}, echo.NewHTTPError(http.StatusInternalServerError,
@@ -260,6 +264,9 @@ func (c *Core) UpdateCampaignStatus(id int, status string) (models.Campaign, err
 	}
 
 	errMsg := ""
+	if (status == models.CampaignStatusRunning || status == models.CampaignStatusScheduled) && !cm.DeliveryInitialized && (cm.StartedAt.Valid || cm.LastSubscriberID > 0 || cm.Sent > 0) {
+		return models.Campaign{}, echo.NewHTTPError(http.StatusConflict, c.i18n.T("deliveries.legacy"))
+	}
 	switch status {
 	case models.CampaignStatusDraft:
 		if cm.Status != models.CampaignStatusScheduled {

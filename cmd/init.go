@@ -764,6 +764,16 @@ func initImporter(q *models.Queries, db *sqlx.DB, core *core.Core, i *i18n.I18n,
 		}, db.DB, i)
 }
 
+func decodeSMTPServer(item *koanf.Koanf, s *email.Server) error {
+	// 后台保存的是 msg_retry_delay，连接池使用 message_retry_delay。
+	if item.Exists("msg_retry_delay") {
+		if err := item.Set("message_retry_delay", item.Get("msg_retry_delay")); err != nil {
+			return err
+		}
+	}
+	return item.UnmarshalWithConf("", s, koanf.UnmarshalConf{Tag: "json"})
+}
+
 // initSMTPMessenger initializes the combined and individual SMTP messengers.
 func initSMTPMessengers() []manager.Messenger {
 	var (
@@ -779,7 +789,7 @@ func initSMTPMessengers() []manager.Messenger {
 
 		// Read the SMTP config.
 		var s email.Server
-		if err := item.UnmarshalWithConf("", &s, koanf.UnmarshalConf{Tag: "json"}); err != nil {
+		if err := decodeSMTPServer(item, &s); err != nil {
 			lo.Fatalf("error reading SMTP config: %v", err)
 		}
 

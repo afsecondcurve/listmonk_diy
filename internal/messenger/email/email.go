@@ -123,6 +123,9 @@ func New(name string, servers ...Server) (*Emailer, error) {
 	return e, nil
 }
 
+// SMTPDelivery 标识支持通过消息头传递 Message-ID 的 SMTP 通道（包括具名通道）。
+func (*Emailer) SMTPDelivery() {}
+
 // Name returns the messenger's name.
 func (e *Emailer) Name() string {
 	return e.name

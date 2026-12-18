@@ -210,6 +210,7 @@ WITH uniq AS (
     FROM %s
     WHERE campaign_id IN (SELECT campaign_id FROM campaign_lists WHERE list_id = ANY($1))
         AND created_at >= $2 AND created_at <= $3
+        AND subscriber_id IS NOT NULL
     ORDER BY subscriber_id, campaign_id, "timestamp"
 ), counts AS (
     SELECT campaign_id, COUNT(*) AS "count", "timestamp"

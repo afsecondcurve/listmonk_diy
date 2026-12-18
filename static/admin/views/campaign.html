@@ -40,6 +40,9 @@
 		</div>
 		{{- if $showRight }}
 			<div class="col-6 hstack justify-end buttons">
+				{{- if and (not $isNew) $d.CanViewDeliveries }}
+					<a class="button outline external" href="{{ URI "/admin/campaigns" }}/{{ $c.ID }}/deliveries">{{ .L.T "deliveries.title" }}</a>
+				{{- end }}
 				{{- if $showActions }}
 					<ot-dropdown>
 						<button type="button" class="outline external campaign-test-btn dot-indicator" :class="{ 'is-active': form.testEmails.length > 0 }" popovertarget="campaign-test" :disabled="isNew">{{ Icon "mail" }} {{ .L.T "campaigns.sendTest" }}</button>

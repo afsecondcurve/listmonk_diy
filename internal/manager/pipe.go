@@ -15,10 +15,6 @@ type pipe struct {
 	rate *ratecounter.RateCounter
 	wg   *sync.WaitGroup
 
-	// Sent is the number of messages sent in the current pipe pending to be
-	// synced to the DB. This is periodically flushed to DB and reset to 0.
-	sent atomic.Int64
-
 	// This is a running total of all sends used for reporting in the stats API.
 	totalSent  atomic.Int64
 	errors     atomic.Uint64
@@ -26,8 +22,6 @@ type pipe struct {
 	withErrors atomic.Bool
 
 	lastFetched int
-	pending     map[int]struct{}
-	pendingMut  sync.Mutex
 
 	m *Manager
 }
@@ -57,9 +51,7 @@ func (m *Manager) newPipe(c *models.Campaign) (*pipe, error) {
 
 	// Add the campaign to the active map.
 	p := &pipe{
-		camp:        c,
-		lastFetched: c.LastSubscriberID,
-		pending:     make(map[int]struct{}),
+		camp: c,
 
 		rate: ratecounter.NewRateCounter(time.Minute),
 		wg:   &sync.WaitGroup{},
@@ -109,13 +101,8 @@ func (p *pipe) NextSubscribers() (bool, error) {
 		return false, nil
 	}
 
-	// Record all fetched subs before queueing for messaging.
-	p.pendingMut.Lock()
+	// 只推进本次扫描的内存游标；未领取的记录在下次恢复时仍为 pending。
 	p.lastFetched = subs[len(subs)-1].ID
-	for _, s := range subs {
-		p.pending[s.ID] = struct{}{}
-	}
-	p.pendingMut.Unlock()
 
 	// Is there a sliding window limit configured?
 	hasSliding := p.m.cfg.SlidingWindow &&
@@ -130,8 +117,12 @@ func (p *pipe) NextSubscribers() (bool, error) {
 
 		msg, err := p.newMessage(s)
 		if err != nil {
-			p.m.log.Printf("error rendering message (%s) (%s): %v", p.camp.Name, s.Email, err)
-			p.completeSub(s.ID)
+			p.m.log.Printf("error rendering campaign %d subscriber %d", p.camp.ID, s.ID)
+			if _, err := p.m.store.ClaimDelivery(p.camp.ID, s, "", "render_failed"); err != nil {
+				p.stopOnStoreError(err)
+				return false, nil
+			}
+			p.OnError()
 			continue
 		}
 
@@ -217,25 +208,9 @@ func (p *pipe) newMessage(s models.Subscriber) (CampaignMessage, error) {
 	return msg, nil
 }
 
-// completeSub removes a processed subscriber message.
-func (p *pipe) completeSub(id int) {
-	p.pendingMut.Lock()
-	delete(p.pending, id)
-	p.pendingMut.Unlock()
-}
-
-// getCheckpoint returns the ID of the last processed subscriber message,
-// ensuring that no queued or in-process messages are skipped.
-func (p *pipe) getCheckpoint() int {
-	p.pendingMut.Lock()
-	defer p.pendingMut.Unlock()
-
-	id := p.lastFetched
-	for pending := range p.pending {
-		id = min(id, pending-1)
-	}
-
-	return id
+func (p *pipe) stopOnStoreError(err error) {
+	p.m.log.Printf("campaign %d: delivery persistence failed: %v", p.camp.ID, err)
+	p.Stop(true)
 }
 
 // cleanup finishes the campaign and updates the campaign status in the DB
@@ -248,20 +223,17 @@ func (p *pipe) cleanup() {
 		p.m.pipesMut.Unlock()
 	}()
 
-	// Wait for any pending periodic static syncs before flushing the final count.
-	// Swap prevents later scans from counting these sends again while the pipe
-	// remains in the map.
-	p.m.countsMut.Lock()
-	err := p.m.store.UpdateCampaignCounts(p.camp.ID, 0, int(p.sent.Swap(0)), p.getCheckpoint())
-	p.m.countsMut.Unlock()
-	if err != nil {
-		p.m.log.Printf("error updating campaign counts (%s): %v", p.camp.Name, err)
+	// 所有工作线程退出后仍在 processing 的记录，不能推断为成功或失败。
+	if err := p.m.store.RecoverDeliveries(p.camp.ID); err != nil {
+		p.stopOnStoreError(err)
+		return
 	}
 
 	// The campaign was auto-paused due to errors.
 	if p.withErrors.Load() {
 		if err := p.m.store.UpdateCampaignStatus(p.camp.ID, models.CampaignStatusPaused); err != nil {
 			p.m.log.Printf("error updating campaign (%s) status to %s: %v", p.camp.Name, models.CampaignStatusPaused, err)
+			return
 		} else {
 			p.m.log.Printf("set campaign (%s) to %s", p.camp.Name, models.CampaignStatusPaused)
 		}
@@ -289,6 +261,7 @@ func (p *pipe) cleanup() {
 		c.Status = models.CampaignStatusFinished
 		if err := p.m.store.UpdateCampaignStatus(p.camp.ID, models.CampaignStatusFinished); err != nil {
 			p.m.log.Printf("error finishing campaign (%s): %v", p.camp.Name, err)
+			return
 		} else {
 			p.m.log.Printf("campaign (%s) finished", p.camp.Name)
 		}

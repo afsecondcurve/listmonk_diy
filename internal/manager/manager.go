@@ -64,14 +64,16 @@ type tplI18n struct {
 // Store represents a data backend, such as a database,
 // that provides subscriber and campaign records.
 type Store interface {
-	NextCampaigns(currentIDs []int64, sentCounts []int64, lastSubIDs []int64) ([]*models.Campaign, error)
+	NextCampaigns(currentIDs []int64) ([]*models.Campaign, error)
 	NextSubscribers(campID, lastFetchedID, limit int) ([]models.Subscriber, error)
 	GetCampaign(campID int) (*models.Campaign, error)
 	GetAttachment(mediaID int) (models.Attachment, error)
 	GetInlineAttachmentByFilename(filename string) (models.Attachment, string, error)
 	GetMediaURLByFilename(filename string) (string, error)
 	UpdateCampaignStatus(campID int, status string) error
-	UpdateCampaignCounts(campID int, toSend int, sent int, lastSubID int) error
+	ClaimDelivery(campID int, sub models.Subscriber, messageID, failure string) (bool, error)
+	FinishDelivery(campID, subID int, status string, code int, reason string) error
+	RecoverDeliveries(campID int) error
 	CreateLink(url string) (string, error)
 	BlocklistSubscriber(id int64) error
 	DeleteSubscriber(id int64) error
@@ -106,9 +108,6 @@ type Manager struct {
 	// Campaigns that are currently running.
 	pipes    map[int]*pipe
 	pipesMut sync.RWMutex
-
-	// Mutex for tracking periodic count sync to the DB.
-	countsMut sync.Mutex
 
 	tpls    map[int]*models.Template
 	tplsMut sync.RWMutex
@@ -590,6 +589,32 @@ func (m *Manager) worker() {
 			// Set the headers.
 			out.Headers = h
 
+			// 测试邮件不属于正式投递。正式任务须在限速等待之后、通道调用之前持久化领取。
+			if msg.pipe != nil {
+				if msg.pipe.stopped.Load() {
+					msg.pipe.wg.Done()
+					continue
+				}
+				var messageID string
+				if _, ok := m.messengers[msg.Campaign.Messenger].(interface{ SMTPDelivery() }); ok {
+					id, err := deliveryMessageID(msg.from)
+					if err != nil {
+						msg.pipe.stopOnStoreError(err)
+						msg.pipe.wg.Done()
+						continue
+					}
+					messageID = id
+					h.Set("Message-ID", id)
+				}
+				claimed, err := m.store.ClaimDelivery(msg.Campaign.ID, msg.Subscriber, messageID, "")
+				if err != nil || !claimed {
+					if err != nil {
+						msg.pipe.stopOnStoreError(err)
+					}
+					msg.pipe.wg.Done()
+					continue
+				}
+			}
 			// Push the message to the messenger.
 			err := m.messengers[msg.Campaign.Messenger].Push(out)
 			if err != nil {
@@ -598,20 +623,17 @@ func (m *Manager) worker() {
 
 			// Increment the send rate or the error counter if there was an error.
 			if msg.pipe != nil {
-				if err != nil {
+				status, code, reason := deliveryResult(err)
+				if finErr := m.store.FinishDelivery(msg.Campaign.ID, msg.Subscriber.ID, status, code, reason); finErr != nil {
+					// 远端可能已接受，写库失败时暂停，绝不能重新调用 Push。
+					msg.pipe.stopOnStoreError(finErr)
+				} else if err != nil {
 					// Call the error callback, which keeps track of the error count
 					// and stops the campaign if the error count exceeds the threshold.
 					msg.pipe.OnError()
 				} else {
 					msg.pipe.rate.Incr(1)
-					msg.pipe.sent.Add(1)
 					msg.pipe.totalSent.Add(1)
-				}
-
-				// Retain failed sends only when stopped, allowing retry on resume.
-				// Otherwise, send errors are considered processed and are not retried.
-				if err == nil || !msg.pipe.stopped.Load() {
-					msg.pipe.completeSub(msg.Subscriber.ID)
 				}
 				msg.pipe.wg.Done()
 			}
@@ -630,33 +652,15 @@ func (m *Manager) worker() {
 	}
 }
 
-// nextCampaigns fetches new campaigns while updating stats.
+// nextCampaigns 只扫描未在本进程运行的任务，计数已在逐封完成时提交。
 func (m *Manager) nextCampaigns() ([]*models.Campaign, error) {
-	m.countsMut.Lock()
-	defer m.countsMut.Unlock()
-
 	m.pipesMut.RLock()
-
-	// Needs to pass empty slices in case there are no campaigns.
-	var (
-		ids     = make([]int64, 0, len(m.pipes))
-		counts  = make([]int64, 0, len(m.pipes))
-		lastIDs = make([]int64, 0, len(m.pipes))
-	)
+	ids := make([]int64, 0, len(m.pipes))
 	for _, p := range m.pipes {
 		ids = append(ids, int64(p.camp.ID))
-		lastIDs = append(lastIDs, int64(p.getCheckpoint()))
-
-		// Get the sent counts for campaigns and reset them to 0
-		// as in the database, they're stored cumulatively (sent += $newSent).
-		counts = append(counts, p.sent.Swap(0))
 	}
-
 	m.pipesMut.RUnlock()
-
-	// A returned error does not guarantee the writes in the query were rolled back.
-	// The sent count shouldn't be restored, which could result in double sends.
-	return m.store.NextCampaigns(ids, counts, lastIDs)
+	return m.store.NextCampaigns(ids)
 }
 
 // trackLink register a URL and return its UUID to be used in message templates
