@@ -68,9 +68,11 @@ Visit [listmonk.app](https://listmonk.app) for more info. Check out the [**live 
 
 ## 安装
 
+[下载本项目的正式版和校验文件](https://github.com/afsecondcurve/listmonk_diy/releases/latest)。后台「设置 → 常规」可关闭版本检查。启用后，带版本号的程序在启动 15 分钟后首次查询本仓库的 GitHub Releases，之后每 24 小时检查一次，仅提示新的正式版本。
+
 ### Docker
 
-使用本仓库的 [docker-compose.yml](docker-compose.yml) 和 [Dockerfile](Dockerfile) 构建当前源码，包含后台、邮件编辑器和数据库迁移。上游镜像 `listmonk/listmonk:latest` 不包含本仓库的改动。
+正式版镜像为 `ghcr.io/afsecondcurve/listmonk_diy:v7.0.0`。以下源码安装命令使用本仓库的 [docker-compose.yml](docker-compose.yml) 和 [Dockerfile](Dockerfile) 构建当前源码，包含后台、邮件编辑器和数据库迁移。上游镜像 `listmonk/listmonk:latest` 不包含本仓库的改动。
 
 #### 首次安装
 
@@ -80,8 +82,12 @@ Visit [listmonk.app](https://listmonk.app) for more info. Check out the [**live 
 git clone --branch master https://github.com/afsecondcurve/listmonk_diy.git &&
 cd listmonk_diy &&
 (umask 077 && password=$(openssl rand -hex 32) && printf 'POSTGRES_PASSWORD=%s\n' "$password" > .env) &&
-docker compose up -d --build --wait
+docker compose build --build-arg REVISION="$(git rev-parse --short HEAD)" \
+  --build-arg LISTMONK_VERSION="$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*-*' 2>/dev/null || echo listmonk_diy)" app &&
+docker compose up -d --wait
 ```
+
+源码构建会记录最近的正式版标签和当前提交号。没有可用标签时以 `listmonk_diy` 标识，跳过版本比较。
 
 打开 [管理后台](http://127.0.0.1:9000/admin/login) 创建首位管理员。也可以在首次启动前向 `.env` 写入 `LISTMONK_ADMIN_USER` 和 `LISTMONK_ADMIN_PASSWORD`。请妥善保管 `.env`，已有安装不要重新生成。
 
@@ -101,7 +107,8 @@ docker compose up -d --build --wait
   mkdir "$backup"
   git rev-parse HEAD > "$backup/revision"
   git pull --ff-only
-  docker compose build --build-arg REVISION="$(git rev-parse --short HEAD)" app
+  docker compose build --build-arg REVISION="$(git rev-parse --short HEAD)" \
+    --build-arg LISTMONK_VERSION="$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*-*' 2>/dev/null || echo listmonk_diy)" app
 
   docker compose stop app
   docker compose exec -T db sh -c 'pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > "$backup/db.dump"

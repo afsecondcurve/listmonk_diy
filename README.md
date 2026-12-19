@@ -66,9 +66,11 @@ The following are the current planned maintenance directions. They may change ba
 
 ## Installation
 
+[Download this fork's stable release and checksums](https://github.com/afsecondcurve/listmonk_diy/releases/latest). You can disable update checks in the general settings. When enabled, versioned builds check this repository's GitHub Releases 15 minutes after startup and every 24 hours thereafter. Updates require manual installation.
+
 ### Docker
 
-The included [docker-compose.yml](docker-compose.yml) and [Dockerfile](Dockerfile) build the checked-out source, including the admin UI, email editor, and database migrations. The upstream `listmonk/listmonk:latest` image lacks this fork's changes.
+The versioned container image is `ghcr.io/afsecondcurve/listmonk_diy:v7.0.0`. The included [docker-compose.yml](docker-compose.yml) and [Dockerfile](Dockerfile) build the checked-out source, including the admin UI, email editor, and database migrations. The upstream `listmonk/listmonk:latest` image lacks this fork's changes.
 
 #### First installation
 
@@ -78,8 +80,12 @@ Install Git, OpenSSL, Docker with BuildKit, and a Docker Compose plugin that sup
 git clone --branch master https://github.com/afsecondcurve/listmonk_diy.git &&
 cd listmonk_diy &&
 (umask 077 && password=$(openssl rand -hex 32) && printf 'POSTGRES_PASSWORD=%s\n' "$password" > .env) &&
-docker compose up -d --build --wait
+docker compose build --build-arg REVISION="$(git rev-parse --short HEAD)" \
+  --build-arg LISTMONK_VERSION="$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*-*' 2>/dev/null || echo listmonk_diy)" app &&
+docker compose up -d --wait
 ```
+
+Source builds record the most recent stable tag and the checked-out commit. Without a stable tag they use `listmonk_diy` and skip version comparison.
 
 Open the [admin login page](http://127.0.0.1:9000/admin/login) to create the first administrator. You can also set both `LISTMONK_ADMIN_USER` and `LISTMONK_ADMIN_PASSWORD` in `.env` before first startup. Keep `.env` private and reuse it for upgrades.
 
@@ -99,7 +105,8 @@ Use the original directory and Compose project name. Keep the existing database 
   mkdir "$backup"
   git rev-parse HEAD > "$backup/revision"
   git pull --ff-only
-  docker compose build --build-arg REVISION="$(git rev-parse --short HEAD)" app
+  docker compose build --build-arg REVISION="$(git rev-parse --short HEAD)" \
+    --build-arg LISTMONK_VERSION="$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*-*' 2>/dev/null || echo listmonk_diy)" app
 
   docker compose stop app
   docker compose exec -T db sh -c 'pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > "$backup/db.dump"

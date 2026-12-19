@@ -50,14 +50,19 @@ jobs:
         run: |
           make dist
 
-      - name: Check Docker Version
+      - name: Select release notes
+        id: notes
+        shell: bash
         run: |
-          docker version
+          # 有对应版本说明时优先采用，避免首次发布包含全部上游提交历史。
+          if [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && -f "docs/releases/$GITHUB_REF_NAME.md" ]]; then
+            echo "args=--release-notes docs/releases/$GITHUB_REF_NAME.md" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@v6
         with:
-          version: latest
-          args: release --parallelism 1 --clean
+          version: v2.20.6
+          args: release --parallelism 2 --clean ${{ steps.notes.outputs.args }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

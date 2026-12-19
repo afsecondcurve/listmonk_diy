@@ -49,8 +49,9 @@ COPY i18n/ i18n/
 COPY config.toml.sample permissions.json schema.sql ./
 ARG TARGETARCH
 ARG REVISION=local
+ARG LISTMONK_VERSION=listmonk_diy
 RUN --mount=type=cache,target=/root/.cache/go-build \
-    make dist GOOS=linux GOARCH="$TARGETARCH" LAST_COMMIT="$REVISION" VERSION=listmonk_diy
+    make dist GOOS=linux GOARCH="$TARGETARCH" LAST_COMMIT="$REVISION" VERSION="$LISTMONK_VERSION"
 
 FROM runtime
 COPY --from=build /src/listmonk .
