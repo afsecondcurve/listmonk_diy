@@ -173,3 +173,9 @@ This repository is based on upstream listmonk and is released under the **GNU Af
 git remote add upstream https://github.com/knadh/listmonk.git
 git fetch upstream
 ```
+
+---
+
+## Contact
+
+For custom feature development, contact: [zhuhong2049@gmail.com](mailto:zhuhong2049@gmail.com)

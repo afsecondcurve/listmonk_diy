@@ -175,3 +175,9 @@ node --test static/admin/tests/*.test.*
 git remote add upstream https://github.com/knadh/listmonk.git
 git fetch upstream
 ```
+
+---
+
+## 联系与特殊功能开发
+
+特殊功能开发请联系：[zhuhong2049@gmail.com](mailto:zhuhong2049@gmail.com)
