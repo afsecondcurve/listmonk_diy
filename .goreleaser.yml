@@ -42,7 +42,7 @@ archives:
   - formats: [tar.gz]
     files:
       - README.md
-      - README_EN.md
+      - README_ZH.md
       - LICENSE
 
 dockers:

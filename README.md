@@ -1,143 +1,172 @@
 # listmonk_diy
 
-**简体中文** | [English](README_EN.md)
+[简体中文](README_ZH.md) | **English**
 
 [![listmonk-logo](https://user-images.githubusercontent.com/547147/231084896-835dba66-2dfe-497c-ba0f-787564c0819e.png)](https://github.com/knadh/listmonk)
 
-> **本仓库是基于 [listmonk](https://github.com/knadh/listmonk) 的二次开发版本（非官方 fork）**，与上游项目及其维护者没有隶属关系，也不是上游官方发行版。
+> **This repository is an unofficial fork of [listmonk](https://github.com/knadh/listmonk)** and is not affiliated with or endorsed by the upstream project.
 >
-> - 上游项目：**listmonk** — [GitHub](https://github.com/knadh/listmonk) ｜ [官网](https://listmonk.app) ｜ [在线演示](https://demo.listmonk.app)，由 Kailash Nadh / Zerodha Tech 开发与维护
-> - 开源协议：**GNU AGPLv3**，完整条款见 [LICENSE](LICENSE)
->
-> **Fork notice:** This is an unofficial fork of [listmonk](https://github.com/knadh/listmonk) licensed under AGPLv3. It is not affiliated with or endorsed by the upstream project.
+> - Upstream project: **listmonk** — [GitHub](https://github.com/knadh/listmonk) | [Website](https://listmonk.app) | [Live demo](https://demo.listmonk.app), developed and maintained by Kailash Nadh / Zerodha Tech
+> - License: **GNU AGPLv3**, see [LICENSE](LICENSE) for the full text
 
-listmonk 是一个独立、可自托管、高性能的 Newsletter 与邮件列表管理系统，打包为单个二进制文件，使用 PostgreSQL 作为数据存储。
+listmonk is a standalone, self-hosted, fast, and high-performance newsletter and mailing list manager, shipped as a single binary and backed by PostgreSQL.
 
 [![listmonk-dashboard](https://github.com/user-attachments/assets/689b5fbb-dd25-4956-a36f-e3226a65f9c4)](https://listmonk.app)
 
-Visit [listmonk.app](https://listmonk.app) for more info. Check out the [**live demo**](https://demo.listmonk.app). 本节及下文的官网、演示和上游文档链接均指上游官方资源。
+Visit [listmonk.app](https://listmonk.app) for more info. Check out the [**live demo**](https://demo.listmonk.app). Website, demo, and upstream documentation links throughout this README refer to the upstream project.
 
-## 相对上游的新增功能
+## Features added on top of upstream
 
-在保留 listmonk 上游架构与功能的基础上，本仓库新增并持续维护以下能力：
+While keeping listmonk's upstream architecture and features, this fork adds and maintains the following capabilities:
 
-### 1. 后台界面与国际化
+### 1. Admin UI and localization
 
-- **后台简体中文界面**：管理后台首次访问默认简体中文，右上角可切换「简体中文 / English」。
-- **语言偏好本地隔离**：通过 Cookie `lm_admin_lang` 按浏览器保存，只影响当前管理员的后台界面，不修改全局站点语言 `app.lang`，也不影响公开订阅页、对外表单和邮件内容。
-- 新增后台文案同步维护简体中文和英文；验收标准见[后台国际化与验收](docs/agents/后台国际化与验收.md)。
+- **Simplified Chinese admin UI**: The admin panel defaults to Simplified Chinese on first visit, with a "简体中文 / English" switcher in the top-right corner.
+- **Browser-local language preference**: Stored in the `lm_admin_lang` cookie per browser. It only affects the current admin's UI and does not change the global site language (`app.lang`), public subscription pages, external forms, or email content.
+- New admin strings are maintained in both Simplified Chinese and English. See [后台国际化与验收](docs/agents/后台国际化与验收.md) (Chinese) for acceptance criteria.
 
-### 2. 邮件任务与编辑体验
+### 2. Campaign editing and delivery tracking
 
-- **收件人预估**：编辑页显示预估人数，按联系人去重，仅统计符合首次领取条件的联系人（不代表最终送达）。
-- **发送确认与草稿保护**：发送前需要确认；存在未保存修改时离开页面会提示，站内跳转可选择取消并保留草稿。
-- **逐封投递明细**：任务首次启动时冻结联系人名单，按任务与联系人建档并逐封记录投递状态；暂停恢复或进程重启时只恢复待处理记录，避免凭旧游标重复发送，结果未知的投递留待人工核对。
-- **发送记录中心**：支持按邮箱、任务名称、主题、消息 ID、通道、状态和时间筛选搜索，查看状态与原因汇总及逐封详情。
-- **异常投递对账**：支持依据通道证据对 `unknown` 投递进行人工核对、对明确失败的投递单封重试，并保留操作记录；可按当前筛选导出 CSV。
+- **Audience estimate**: The campaign editor shows an estimated recipient count deduplicated by subscriber, counting only subscribers eligible for first claim (this is not the final delivered count).
+- **Send confirmation and draft protection**: Sending requires confirmation; leaving a page with unsaved changes prompts a warning, and in-app navigation can be cancelled to keep the draft.
+- **Per-recipient delivery records**: The subscriber list is frozen when a campaign first starts. Delivery status is recorded per campaign and subscriber; after pause/resume or process restarts, only pending records are resumed, avoiding duplicate sends from a stale cursor. Deliveries with an unknown result are left for manual verification.
+- **Delivery log center**: Filter and search by email, campaign name, subject, message ID, messenger, status, and date, with status/reason summaries and per-recipient details.
+- **Reconciliation of abnormal deliveries**: Manually reconcile `unknown` deliveries using messenger evidence, retry single deliveries that explicitly failed, and keep an audit trail. CSV export follows the current filters.
 
-### 3. 联系人管理与数据导入
+### 3. Subscriber management and data import
 
-- **Excel 导入**：提供 `.xlsx` 模板下载、预检、预览和提交，按规范化邮箱去重并校验列表权限；数据行数不设业务上限（仅受文件大小、解压后大小及 Excel 1048576 行格式上限约束）。
-- **导入历史**：记录导入批次、文件名和结果汇总，方便追溯（不保存源文件）。
-- **联系人标签与动态分组**：支持为联系人维护标签，并按标签、属性、关键词和订阅状态保存个人动态分组。
-- **大数据量优化**：联系人列表与回复详情按页加载，发送记录支持双向分页和模糊搜索索引（`pg_trgm`）。
+- **Excel import**: Download an `.xlsx` template, then run preflight, preview, and commit with normalized-email deduplication and list permission checks. There is no business row limit (only file-size, decompressed-size, and Excel's 1,048,576-row format limits).
+- **Import history**: Records import batches, filenames, and result summaries for traceability (source files are not stored).
+- **Subscriber tags and dynamic segments**: Maintain tags on subscribers and save personal dynamic segments based on tags, attributes, keywords, and subscription status.
+- **Optimizations for large datasets**: Paginated loading for subscriber lists and reply details, bidirectional pagination for delivery records, and a trigram search index (`pg_trgm`).
 
-### 4. 邮箱质量检测与回复追溯
+### 4. Email quality checks and reply tracking
 
-- **邮箱质量检测**：基于系统 DNS 解析与 MX 记录检测邮箱域名质量，不向外部服务提交完整邮箱，不发送探测邮件；支持批量任务、结果筛选和导出。
-- **个人收件邮箱**：后台用户可在个人资料中维护自己的回复邮箱（`Reply-To`），新建邮件任务时默认预选并可另选或使用通道默认地址。
-- **IMAP 回复追溯**：支持为个人收件邮箱配置 IMAP，按 `In-Reply-To` / `References` 将未读回复关联到已发送的逐封投递，在客户档案和任务回复报告中展示可追溯的回复情况（当前使用 IMAP LOGIN 授权码，未接入 OAuth）。
+- **Email quality checks**: Checks mailbox domains using system DNS and MX lookups without sending full addresses to external services or sending probe emails. Supports batch jobs, result filtering, and export.
+- **Personal reply mailboxes**: Admin users can maintain their own reply mailbox (`Reply-To`) addresses in their profile; new campaigns preselect the default address, which can be changed or replaced with the messenger default.
+- **IMAP reply tracking**: Configure IMAP for a personal reply mailbox to match unread replies to accepted per-recipient deliveries via `In-Reply-To` / `References` headers, shown on subscriber profiles and campaign reply reports. Currently uses IMAP LOGIN with an app-specific password; OAuth is not supported yet.
 
-### 5. 部署与工程文档
+### 5. Deployment and engineering docs
 
-- 提供[宝塔面板部署文档](install.md)和本地发布脚本 `scripts/deploy-prod.sh`。
-- 开发规范见 [AGENTS.md](AGENTS.md)，功能口径与验收场景见[后台国际化与验收](docs/agents/后台国际化与验收.md)和[邮件发送与统计](docs/agents/邮件发送与统计.md)。
+- Includes a Baota (BT Panel) deployment guide at [install.md](install.md) and a local release script at `scripts/deploy-prod.sh`.
+- Development guidelines are in [AGENTS.md](AGENTS.md); feature requirements and acceptance scenarios are in [后台国际化与验收](docs/agents/后台国际化与验收.md) and [邮件发送与统计](docs/agents/邮件发送与统计.md) (both in Chinese).
 
-> 本仓库不是上游官方仓库：遇到问题请先确认是否由本地定制改动引起，并反馈到本仓库而非上游；本仓库在 `internal/migrations/` 中新增了本地迁移版本，与上游不同，合并上游变更前请先阅读 [AGENTS.md](AGENTS.md)。
+> This is not the official upstream repository: please check whether an issue comes from this fork's customizations and report it here rather than upstream. This fork adds its own migration versions under `internal/migrations/`, which differ from upstream; read [AGENTS.md](AGENTS.md) before merging upstream changes.
 
-## 后续规划
+## Roadmap
 
-以下为当前计划中的维护方向，可能随实际需求调整，具体进展以 GitHub Issues、Releases 和提交记录为准：
+The following are the current planned maintenance directions. They may change based on actual needs; see GitHub Issues, Releases, and commit history for up-to-date progress:
 
-- **保持上游同步**：持续跟进 listmonk 上游的安全修复、功能更新和语言包，验证与本地迁移、权限和发送链路的兼容性。
-- **完善邮件与回复能力**：继续改进投递对账、回复追溯和任务统计口径，探索个人收件邮箱的 OAuth 授权等接入方式。
-- **联系人数据体验**：优化大数据量下的联系人、标签、分组、导入与导出体验，完善任务受众预估和权限控制。
-- **部署与升级体验**：补充版本化发布、Docker 镜像构建、升级、备份和回滚文档，降低自托管部署成本。
-- **测试与文档**：继续补充自动化回归测试、中英文文档和贡献指南，完善 Issue / PR 处理流程。
+- **Stay in sync with upstream**: Keep following listmonk security fixes, features, and translations, and verify compatibility with local migrations, permissions, and the sending pipeline.
+- **Email and reply capabilities**: Continue improving delivery reconciliation, reply tracking, and campaign metrics; explore OAuth support for personal reply mailboxes.
+- **Subscriber data experience**: Further optimize subscriber, tag, segment, import, and export workflows at large scale, and improve audience estimation and permission controls.
+- **Deployment and upgrades**: Improve versioned releases, Docker upgrades, backups, and rollbacks to make self-hosting easier.
+- **Testing and documentation**: Expand automated regression tests, bilingual documentation, and contributor guidelines, and improve Issue / PR workflows.
 
-## 安装
+## Installation
 
 ### Docker
 
-上游镜像位于 [`listmonk/listmonk:latest`](https://hub.docker.com/r/listmonk/listmonk/tags?page=1&ordering=last_updated&name=latest)，**不包含本仓库的定制改动**。本仓库需先按「从源码构建」生成 `./listmonk` 二进制，再使用根目录的 `Dockerfile` 制作镜像。
+The included [docker-compose.yml](docker-compose.yml) and [Dockerfile](Dockerfile) build the checked-out source, including the admin UI, email editor, and database migrations. The upstream `listmonk/listmonk:latest` image lacks this fork's changes.
 
-上游示例 compose 文件用法：
+#### First installation
 
-```shell
-# Download the compose file to the current directory.
-curl -LO https://github.com/knadh/listmonk/raw/master/docker-compose.yml
-
-# Run the services in the background.
-docker compose up -d
-```
-
-> 注意：上游 compose 文件默认使用 `listmonk/listmonk:latest` 官方镜像，不包含本仓库的定制改动。要使用本仓库改动，请用本地构建的 `./listmonk` 和根目录 `Dockerfile` 自行构建镜像，并在 compose 中替换 `image`。
-
-Visit `http://localhost:9000`
-
-See [installation docs](https://listmonk.app/docs/installation)
-
-__________________
-
-### 二进制
-
-- 使用本仓库源码构建出的 `./listmonk`（见下文「从源码构建」）。
-- `./listmonk --new-config` 生成 `config.toml`，按需编辑数据库等配置。
-- `./listmonk --install` 初始化 PostgreSQL 数据库（已有数据库使用 `--upgrade`；升级是幂等的，可重复执行）。
-- 运行 `./listmonk`，访问 `http://localhost:9000`。
-
-See [installation docs](https://listmonk.app/docs/installation)
-__________________
-
-## 从源码构建
-
-依赖：Go（版本要求见 `go.mod`）、[Bun](https://bun.sh)、Python 3（生成图标）、PostgreSQL。
-
-后台前端为服务端渲染（SSR），源码位于 `static/admin/assets`，由 Bun 构建到 `static/admin/dist`，再随模板、SQL、语言包等静态资源通过 stuffbin 打包进单个二进制文件。
+Install Git, OpenSSL, Docker with BuildKit, and a Docker Compose plugin that supports `--wait`. Docker provides Go, Bun, and PostgreSQL. These commands install the latest code from `master` in a new directory.
 
 ```shell
-make build-frontend   # 构建可视化邮件编辑器与后台 SSR 前端（自动安装 Bun 依赖）
-make build            # 编译后端二进制 ./listmonk
-make dist             # 编译并打包全部静态资源到 ./listmonk
+git clone --branch master https://github.com/afsecondcurve/listmonk_diy.git &&
+cd listmonk_diy &&
+(umask 077 && password=$(openssl rand -hex 32) && printf 'POSTGRES_PASSWORD=%s\n' "$password" > .env) &&
+docker compose up -d --build --wait
 ```
 
-注意：修改模板、脚本或样式后，必须重新执行 `make build-frontend` 并重新编译 Go 二进制（`make build`/`make dist` 会注入新的 `main.buildString`），否则运行的程序仍会提供旧脚本和样式。
+Open the [admin login page](http://127.0.0.1:9000/admin/login) to create the first administrator. You can also set both `LISTMONK_ADMIN_USER` and `LISTMONK_ADMIN_PASSWORD` in `.env` before first startup. Keep `.env` private and reuse it for upgrades.
 
-## 测试
+- The app listens on the host at `127.0.0.1:9000` by default. On a remote host, use an SSH tunnel for initial setup, then configure an HTTPS reverse proxy and the site's root URL in the admin settings. To change the port, set `LISTMONK_BIND=127.0.0.1:9090` in `.env` and run `docker compose up -d`.
+- PostgreSQL 17 stores data in the `listmonk-data` volume and listens only on the container network. Uploaded files live in `./uploads`. Once PostgreSQL is ready, the app checks for an existing installation and applies pending migrations.
+- Check health with `docker compose ps`. If startup fails, run `docker compose logs --tail=100 app db` and check the database credentials and migration logs.
+
+#### Update to the latest version of this fork
+
+Use the original directory and Compose project name. Keep the existing database credentials and uploads. Running `docker compose pull` alone leaves the locally built app unchanged. Schedule a maintenance window, pause campaigns, and verify that sending has stopped before proceeding.
+
+```shell
+(
+  set -e
+  umask 077
+  backup="../listmonk-backup-$(date +%Y%m%d-%H%M%S)"
+  mkdir "$backup"
+  git rev-parse HEAD > "$backup/revision"
+  git pull --ff-only
+  docker compose build --build-arg REVISION="$(git rev-parse --short HEAD)" app
+
+  docker compose stop app
+  docker compose exec -T db sh -c 'pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > "$backup/db.dump"
+  docker compose exec -T db pg_restore -l < "$backup/db.dump" > /dev/null
+  cp -R uploads "$backup/"
+  if [ -f .env ]; then cp .env "$backup/"; fi
+  docker compose up -d --wait
+  docker compose exec -T app ./listmonk --version
+)
+```
+
+The script pulls and builds the new code before stopping the app for backup. If the backup fails, the script stops and you can restart the original container with `docker compose start app`. After a successful update, the reported commit should match `git rev-parse --short HEAD`.
+
+**Avoid `docker compose down -v` and a manual, non-idempotent `--install`.** They can delete the volume or recreate tables. To roll back after a migration, stop the app, retrieve the code recorded in the backup's `revision` file, restore `db.dump` into an empty database, restore the matching configuration and uploads, then start the old version.
+
+For older deployments, check port bindings and container names. The app now defaults to loopback, and PostgreSQL no longer publishes host port 5432. Compose generates container names. Use `docker compose exec app` or `docker compose exec db` in scripts that relied on fixed names.
+
+If you downloaded the upstream Compose file following an earlier README, check the image source, PostgreSQL major version, project name, volume name, and mount paths first. Migration histories can differ. Test with an isolated copy of the backup before connecting this fork to an existing database.
+
+### Binary
+
+- Use the `./listmonk` binary built from this repository (see "Build from source" below).
+- Run `./listmonk --new-config` to generate `config.toml`, then edit database settings etc. as needed.
+- Run `./listmonk --install` to initialize PostgreSQL (use `--upgrade` for an existing database; upgrades are idempotent and safe to re-run).
+- Run `./listmonk` and visit `http://localhost:9000`.
+
+See [installation docs](https://listmonk.app/docs/installation)
+__________________
+
+## Build from source
+
+Dependencies: Go (see `go.mod` for the version), [Bun](https://bun.sh), Python 3 (for icon generation), PostgreSQL.
+
+The admin frontend is server-side rendered (SSR). Sources live in `static/admin/assets`, are built by Bun into `static/admin/dist`, and are bundled with templates, SQL, language packs, and other static assets via stuffbin into a single binary.
+
+```shell
+make build-frontend   # build the visual email editor and admin SSR frontend (installs Bun deps automatically)
+make build            # compile the ./listmonk binary
+make dist             # compile and bundle all static assets into ./listmonk
+```
+
+Note: after changing templates, scripts, or styles, re-run `make build-frontend` and rebuild the Go binary (`make build` / `make dist` inject a new `main.buildString`); otherwise the running binary still serves old scripts and styles.
+
+## Tests
 
 ```shell
 go test ./...
 node --test static/admin/tests/*.test.*
 ```
 
-验收要求与场景见[后台国际化与验收](docs/agents/后台国际化与验收.md)和[邮件发送与统计](docs/agents/邮件发送与统计.md)。开发和测试发送邮件时使用隔离数据库、合成联系人和本地捕获服务（如 Mailpit），不要向真实收件人发送邮件。
+See [后台国际化与验收](docs/agents/后台国际化与验收.md) and [邮件发送与统计](docs/agents/邮件发送与统计.md) (Chinese) for acceptance requirements and scenarios. Use an isolated database, synthetic subscribers, and a local mail capture service (such as Mailpit) for development and tests; do not send email to real recipients.
 
-## 开发
+## Development
 
-技术栈与目录：
+Stack and layout:
 
-- 后端：Go（Echo v5）、PostgreSQL、sqlx + goyesql；入口与处理器在 `cmd/`，核心业务在 `internal/core/`，发送调度在 `internal/manager/`，数据访问封装在 `models/`，SQL 在 `queries/`。
-- 后台前端：Go `html/template` 服务端渲染 + Alpine.js + Oat，Bun 打包，无 Vue/Buefy。
+- Backend: Go (Echo v5), PostgreSQL, sqlx + goyesql; entrypoints and handlers in `cmd/`, core logic in `internal/core/`, sending manager in `internal/manager/`, data access in `models/`, SQL in `queries/`.
+- Admin frontend: Go `html/template` SSR + Alpine.js + Oat, bundled by Bun; no Vue/Buefy.
 
-上游 listmonk 是采用 AGPLv3 协议的自由开源软件，上游开发者配置见 [developer setup](https://listmonk.app/docs/developer-setup)。
+Upstream listmonk is free and open source software licensed under AGPLv3. See the upstream [developer setup](https://listmonk.app/docs/developer-setup) for developer environment setup.
 
 ## License
 
-本仓库基于上游 listmonk，与上游一样采用 **GNU Affero General Public License v3.0（AGPLv3）** 协议发布，完整条款见 [LICENSE](LICENSE)。
+This repository is based on upstream listmonk and is released under the **GNU Affero General Public License v3.0 (AGPLv3)**, the same as upstream. See [LICENSE](LICENSE) for the full text.
 
-- 上游项目 [listmonk](https://github.com/knadh/listmonk) 由 Kailash Nadh / Zerodha Tech 开发与维护，原版权及许可声明予以保留；本仓库的本地修改部分同样以 AGPLv3 授权。
-- 若将本项目部署为对外提供网络服务的站点，请按 AGPLv3 第 13 条要求，向用户提供获取对应源码的入口（例如在页面中保留指向本仓库的链接）。
-- 如需同步上游代码：
+- Upstream [listmonk](https://github.com/knadh/listmonk) is developed and maintained by Kailash Nadh / Zerodha Tech. Original copyright and license notices are retained; local modifications are likewise licensed under AGPLv3.
+- If you run this project as a network service, provide users a way to obtain the corresponding source code (for example, a link to this repository in the site footer) as required by AGPLv3 section 13.
+- To sync with upstream:
 
 ```shell
 git remote add upstream https://github.com/knadh/listmonk.git

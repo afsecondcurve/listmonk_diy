@@ -20,7 +20,7 @@
 
 ## 文档与翻译
 
-- README 提供 [简体中文](README.md) 和 [English](README_EN.md) 两个版本，更新文档时请保持两边内容一致。
+- README 提供 [English](README.md) 和 [简体中文](README_ZH.md) 两个版本，更新文档时请保持两边内容一致。
 - 管理后台新增文案需同时维护简体中文和英文。
 
 感谢你的贡献！

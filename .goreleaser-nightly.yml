@@ -48,7 +48,7 @@ archives:
     name_template: "listmonk_diy_nightly_{{ .Os }}_{{ .Arch }}{{ if .Arm }}v{{ .Arm }}{{ end }}"
     files:
       - README.md
-      - README_EN.md
+      - README_ZH.md
       - LICENSE
 
 dockers:
