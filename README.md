@@ -70,63 +70,66 @@ The following are the current planned maintenance directions. They may change ba
 
 ### Docker
 
-The versioned container image is `ghcr.io/afsecondcurve/listmonk_diy:v7.0.0`. The included [docker-compose.yml](docker-compose.yml) and [Dockerfile](Dockerfile) build the checked-out source, including the admin UI, email editor, and database migrations. The upstream `listmonk/listmonk:latest` image lacks this fork's changes.
+The [Compose file](docker-compose.yml) pulls **`ghcr.io/afsecondcurve/listmonk_diy:latest`** from GitHub Container Registry. This tag follows stable releases. You only need the Compose file, Docker with a Compose plugin that supports `--wait`, curl and OpenSSL.
 
 #### First installation
 
-Install Git, OpenSSL, Docker with BuildKit, and a Docker Compose plugin that supports `--wait`. Docker provides Go, Bun, and PostgreSQL. These commands install the latest code from `master` in a new directory.
+These commands create the installation directory, generate a database password and start the app and PostgreSQL 17.
 
 ```shell
-git clone --branch master https://github.com/afsecondcurve/listmonk_diy.git &&
+mkdir listmonk_diy &&
 cd listmonk_diy &&
+curl -fsSL https://raw.githubusercontent.com/afsecondcurve/listmonk_diy/master/docker-compose.yml -o docker-compose.yml &&
 (umask 077 && password=$(openssl rand -hex 32) && printf 'POSTGRES_PASSWORD=%s\n' "$password" > .env) &&
-docker compose build --build-arg REVISION="$(git rev-parse --short HEAD)" \
-  --build-arg LISTMONK_VERSION="$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*-*' 2>/dev/null || echo listmonk_diy)" app &&
 docker compose up -d --wait
 ```
 
-Source builds record the most recent stable tag and the checked-out commit. Without a stable tag they use `listmonk_diy` and skip version comparison.
+Open the [admin login page](http://127.0.0.1:9000/admin/login) to create the first administrator. For a remote server, use an SSH tunnel for initial setup and configure HTTPS and the site's root URL before making it public. To create the administrator automatically, set both `LISTMONK_ADMIN_USER` and `LISTMONK_ADMIN_PASSWORD` in `.env` before the first startup.
 
-Open the [admin login page](http://127.0.0.1:9000/admin/login) to create the first administrator. You can also set both `LISTMONK_ADMIN_USER` and `LISTMONK_ADMIN_PASSWORD` in `.env` before first startup. Keep `.env` private and reuse it for upgrades.
-
-- The app listens on the host at `127.0.0.1:9000` by default. On a remote host, use an SSH tunnel for initial setup, then configure an HTTPS reverse proxy and the site's root URL in the admin settings. To change the port, set `LISTMONK_BIND=127.0.0.1:9090` in `.env` and run `docker compose up -d`.
-- PostgreSQL 17 stores data in the `listmonk-data` volume and listens only on the container network. Uploaded files live in `./uploads`. Once PostgreSQL is ready, the app checks for an existing installation and applies pending migrations.
-- Check health with `docker compose ps`. If startup fails, run `docker compose logs --tail=100 app db` and check the database credentials and migration logs.
+- Keep `.env` private and reuse it for updates. The app binds to `127.0.0.1:9000`. To change the port, set `LISTMONK_BIND=127.0.0.1:9090` in `.env`.
+- PostgreSQL is accessible on the Compose network and stores data in the `listmonk-data` volume. Uploads live in `./uploads`. The app waits for the database, checks whether installation is needed, and applies pending migrations.
+- Check `docker compose ps` and `docker compose logs --tail=100 app db` if startup fails. To pin a release, set `LISTMONK_IMAGE=ghcr.io/afsecondcurve/listmonk_diy:v7.0.0` in `.env`. Remove the override to follow `latest` again.
 
 #### Update to the latest version of this fork
 
-Use the original directory and Compose project name. Keep the existing database credentials and uploads. Running `docker compose pull` alone leaves the locally built app unchanged. Schedule a maintenance window, pause campaigns, and verify that sending has stopped before proceeding.
+Keep the original directory, Compose project name, database credentials and mounts. Pause campaigns and wait for sending to stop. **Back up the database, configuration and uploads before updating.** The app checks for a new image on `docker compose up`. A running container stays on its current image until it is recreated.
+
+**Switching from a local build?** In the existing Compose file for this fork, replace `build: .` under `services.app` with `image: ${LISTMONK_IMAGE:-ghcr.io/afsecondcurve/listmonk_diy:latest}` and `pull_policy: always`, or merge the [current Compose file](docker-compose.yml) with your local settings. Leave `.env` and the data volume in place. If you used upstream listmonk, test with an isolated backup first because migration histories can differ.
+
+If you already have a verified backup and the database is running, update just the app from the deployment directory.
+
+```shell
+docker compose pull app &&
+docker compose up -d --no-deps --pull never --wait app &&
+docker compose exec -T app ./listmonk --version
+```
+
+Alternatively, this script saves the running image, configuration, database and uploads in a timestamped sibling directory. It pulls the replacement before stopping the app. Compose then starts the image just pulled and leaves PostgreSQL running.
 
 ```shell
 (
   set -e
   umask 077
-  backup="../listmonk-backup-$(date +%Y%m%d-%H%M%S)"
+  stamp=$(date +%Y%m%d-%H%M%S)
+  backup="../listmonk-backup-$stamp"
   mkdir "$backup"
-  git rev-parse HEAD > "$backup/revision"
-  git pull --ff-only
-  docker compose build --build-arg REVISION="$(git rev-parse --short HEAD)" \
-    --build-arg LISTMONK_VERSION="$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*-*' 2>/dev/null || echo listmonk_diy)" app
+  old_image=$(docker inspect --format '{{.Image}}' "$(docker compose ps -q app)")
+  docker image tag "$old_image" "listmonk-diy:backup-$stamp"
+  docker image save -o "$backup/app.tar" "listmonk-diy:backup-$stamp"
+  cp docker-compose.yml "$backup/"
+  if [ -f .env ]; then cp .env "$backup/"; fi
 
+  docker compose pull app
   docker compose stop app
   docker compose exec -T db sh -c 'pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > "$backup/db.dump"
   docker compose exec -T db pg_restore -l < "$backup/db.dump" > /dev/null
   cp -R uploads "$backup/"
-  if [ -f .env ]; then cp .env "$backup/"; fi
-  docker compose up -d --wait
+  docker compose up -d --no-deps --pull never --wait app
   docker compose exec -T app ./listmonk --version
 )
 ```
 
-The script pulls and builds the new code before stopping the app for backup. If the backup fails, the script stops and you can restart the original container with `docker compose start app`. After a successful update, the reported commit should match `git rev-parse --short HEAD`.
-
-`pg_restore -l` only lists the archive contents. Follow the [restore procedure](docs/docs/content/upgrade.md#downgrade) to restore into a new database with `pg_restore --exit-on-error --single-transaction`. Keep the app stopped if restoration or verification fails.
-
-**Avoid `docker compose down -v` and a manual, non-idempotent `--install`.** They can delete the volume or recreate tables. To roll back after a migration, stop the app, retrieve the code recorded in the backup's `revision` file, restore `db.dump` into an empty database, restore the matching configuration and uploads, then start the old version.
-
-For older deployments, check port bindings and container names. The app now defaults to loopback, and PostgreSQL no longer publishes host port 5432. Compose generates container names. Use `docker compose exec app` or `docker compose exec db` in scripts that relied on fixed names.
-
-If you downloaded the upstream Compose file following an earlier README, check the image source, PostgreSQL major version, project name, volume name, and mount paths first. Migration histories can differ. Test with an isolated copy of the backup before connecting this fork to an existing database.
+If the backup fails before the app is replaced, restart the original container with `docker compose start app`. Listing the dump with `pg_restore -l` only checks the archive directory. After a migration, follow the [restore procedure](docs/docs/content/upgrade.md#downgrade) to recover the matching database and image. **Avoid `docker compose down -v` and manual non-idempotent `--install`** because they can delete the volume or recreate tables.
 
 ### Binary
 

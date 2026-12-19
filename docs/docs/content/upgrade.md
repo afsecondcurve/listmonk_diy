@@ -15,7 +15,7 @@ If it's not running as a service, `pkill -9 listmonk` will stop the listmonk pro
 
 ## Docker
 
-Use the [upgrade steps in this fork's README](https://github.com/afsecondcurve/listmonk_diy#update-to-the-latest-version-of-this-fork). Keep the Compose project name, database credentials, data volume, and uploads together. The app builds from the checked-out source and runs migrations at startup.
+Use the [upgrade steps in this fork's README](https://github.com/afsecondcurve/listmonk_diy#update-to-the-latest-version-of-this-fork). Keep the original Compose project name, database credentials, data volume and uploads. Compose pulls `ghcr.io/afsecondcurve/listmonk_diy:latest` by default. The app runs migrations at startup.
 
 ## Nightly
 See [here](installation.md#nightly) for instructions on how to access the nightly builds.
@@ -57,7 +57,15 @@ docker compose exec -T db sh -ec '
 ' < listmonk-preupgrade-db.sql
 ```
 
-Check the migration version, row counts and uploads against the backup. Restore the application source recorded in `revision`, the matching configuration and the corresponding uploads. For this fork's Compose file, set `POSTGRES_DB=listmonk_restore` in the restored `.env` and check that the shell does not override it. Keep the original volume and project name. Only after verification, run `docker compose up -d --build --wait` and check the logs.
+Check the migration version, row counts and uploads against the backup. Restore the matching Compose file, `.env` and uploads. Keep the original volume and project name. Set `POSTGRES_DB=listmonk_restore` in `.env` and check that your shell does not override it.
+
+The README backup script saves the previous app image as `app.tar`. Load it and set `LISTMONK_IMAGE` in `.env` to the tag printed by Docker, such as `listmonk-diy:backup-YYYYMMDD-HHMMSS`. For backups without an image archive, pull the exact previous version and set `LISTMONK_IMAGE` to that image reference.
+
+```shell
+docker image load -i ../listmonk-backup-YYYYMMDD-HHMMSS/app.tar
+```
+
+Before starting the app, run `docker compose config --images` and confirm that it lists the restored image. Only after verification, run `docker compose up -d --pull never --wait`. Always use `--pull never` with a local backup tag. Check the logs and reconcile pending deliveries before resuming campaigns.
 
 ## Upgrading to v4.x.x
 v4 is a major upgrade from prior versions with significant changes to certain important features and behaviour. It is the first version to have multi-user support and full fledged user management. Prior versions only had a simple BasicAuth for both admin login (browser prompt) and API calls, with the username and password defined in the TOML configuration file.

@@ -37,14 +37,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Verify Docker installation and data persistence
+      - name: Verify the published image and upgrade to the PR build
         run: |
-          docker compose up -d --build --wait
-          docker compose exec -T app ./listmonk --version | grep -q '^listmonk_diy '
+          docker compose config --images | grep -Fx 'ghcr.io/afsecondcurve/listmonk_diy:latest'
+          docker compose up -d --wait
+          docker compose exec -T app ./listmonk --version | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+ '
           first_list() {
             docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SELECT uuid FROM lists ORDER BY id LIMIT 1"'
           }
           before=$(first_list)
           test -n "$before"
-          docker compose up -d --wait --no-deps --force-recreate app
+          # 仅 CI 构建待合并代码，验证从正式版切换时保留数据。
+          docker build -t listmonk-diy:ci .
+          LISTMONK_IMAGE=listmonk-diy:ci docker compose up -d --no-deps --pull never --wait app
+          docker compose exec -T app ./listmonk --version | grep -q '^listmonk_diy '
           test "$(first_list)" = "$before"

@@ -6,8 +6,9 @@ x-db-credentials: &db-credentials
 
 services:
   app:
-    # 由当前检出的源码构建，镜像名由 Compose 按项目生成。
-    build: .
+    # 默认拉取本项目最新正式版。可用 LISTMONK_IMAGE 固定版本或指定回滚镜像。
+    image: ${LISTMONK_IMAGE:-ghcr.io/afsecondcurve/listmonk_diy:latest}
+    pull_policy: always
     restart: unless-stopped
     ports:
       - "${LISTMONK_BIND:-127.0.0.1:9000}:9000"

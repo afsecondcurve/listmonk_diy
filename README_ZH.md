@@ -72,63 +72,66 @@ Visit [listmonk.app](https://listmonk.app) for more info. Check out the [**live 
 
 ### Docker
 
-正式版镜像为 `ghcr.io/afsecondcurve/listmonk_diy:v7.0.0`。以下源码安装命令使用本仓库的 [docker-compose.yml](docker-compose.yml) 和 [Dockerfile](Dockerfile) 构建当前源码，包含后台、邮件编辑器和数据库迁移。上游镜像 `listmonk/listmonk:latest` 不包含本仓库的改动。
+[Compose 配置](docker-compose.yml)默认从 GitHub Container Registry 拉取 **`ghcr.io/afsecondcurve/listmonk_diy:latest`**，跟随本项目最新正式版。准备 Docker、支持 `--wait` 的 Compose 插件、curl 和 OpenSSL 即可，无需克隆仓库或编译源码。
 
 #### 首次安装
 
-准备 Git、OpenSSL、启用 BuildKit 的 Docker 和支持 `--wait` 的 Docker Compose 插件。宿主机无需安装 Go、Bun 或 PostgreSQL。以下命令在新目录中安装 `master` 分支的最新代码。
+以下命令会新建安装目录，下载 Compose 文件，生成数据库密码并启动应用和 PostgreSQL 17。
 
 ```shell
-git clone --branch master https://github.com/afsecondcurve/listmonk_diy.git &&
+mkdir listmonk_diy &&
 cd listmonk_diy &&
+curl -fsSL https://raw.githubusercontent.com/afsecondcurve/listmonk_diy/master/docker-compose.yml -o docker-compose.yml &&
 (umask 077 && password=$(openssl rand -hex 32) && printf 'POSTGRES_PASSWORD=%s\n' "$password" > .env) &&
-docker compose build --build-arg REVISION="$(git rev-parse --short HEAD)" \
-  --build-arg LISTMONK_VERSION="$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*-*' 2>/dev/null || echo listmonk_diy)" app &&
 docker compose up -d --wait
 ```
 
-源码构建会记录最近的正式版标签和当前提交号。没有可用标签时以 `listmonk_diy` 标识，跳过版本比较。
+打开[管理后台](http://127.0.0.1:9000/admin/login)创建首位管理员。远程服务器可通过 SSH 隧道完成初始设置，再配置 HTTPS 反向代理和后台的站点根地址。如果需要自动创建管理员，可在首次启动前向 `.env` 同时写入 `LISTMONK_ADMIN_USER` 和 `LISTMONK_ADMIN_PASSWORD`。
 
-打开 [管理后台](http://127.0.0.1:9000/admin/login) 创建首位管理员。也可以在首次启动前向 `.env` 写入 `LISTMONK_ADMIN_USER` 和 `LISTMONK_ADMIN_PASSWORD`。请妥善保管 `.env`，已有安装不要重新生成。
-
-- 默认只监听宿主机 `127.0.0.1:9000`。远程服务器可通过 SSH 隧道完成首次设置，再配置 HTTPS 反向代理和后台的站点根地址。要改端口，在 `.env` 中设置 `LISTMONK_BIND=127.0.0.1:9090` 后重新运行 `docker compose up -d`。
-- PostgreSQL 17 使用 `listmonk-data` 卷，仅在容器网络内开放。上传文件保存在 `./uploads`。应用等待数据库就绪后执行幂等安装检查和待处理的迁移。
-- 用 `docker compose ps` 查看健康状态。启动失败时运行 `docker compose logs --tail=100 app db`，检查数据库凭据和迁移日志。
+- 请妥善保管 `.env`，升级时沿用原文件。应用默认只监听宿主机 `127.0.0.1:9000`，可通过 `.env` 中的 `LISTMONK_BIND=127.0.0.1:9090` 修改端口。
+- PostgreSQL 仅在 Compose 网络内开放，数据保存在 `listmonk-data` 卷，上传文件保存在 `./uploads`。应用等待数据库就绪后检查是否需要初始化，并执行待处理的迁移。
+- 启动失败时运行 `docker compose ps` 和 `docker compose logs --tail=100 app db`。如需固定版本，在 `.env` 中设置 `LISTMONK_IMAGE=ghcr.io/afsecondcurve/listmonk_diy:v7.0.0`。删除该项即可恢复跟随 `latest`。
 
 #### 更新到本仓库最新版
 
-在原项目目录操作，沿用原 Compose 项目名、数据库凭据和上传目录。仅执行 `docker compose pull` 不会更新本地构建的应用。请在维护窗口暂停发送任务，确认没有正在发送的任务后再执行以下步骤。
+在原目录操作，保持 Compose 项目名、数据库凭据和挂载路径不变。暂停任务并确认发送已停止，**更新前先备份数据库、配置和上传文件**。执行 `docker compose up` 时会检查应用镜像，已运行的容器不会自行升级。
+
+**从本项目旧的源码构建版切换**时，将原配置 `services.app` 下的 `build: .` 替换为同级的两行 `image: ${LISTMONK_IMAGE:-ghcr.io/afsecondcurve/listmonk_diy:latest}` 和 `pull_policy: always`，或对照[新版配置](docker-compose.yml)合并本地设置。保留原 `.env` 和数据卷。如果之前使用的是上游 listmonk，请先在隔离的备份副本上验证迁移兼容性。
+
+已有可用备份且数据库正在运行时，在安装目录执行以下命令，只更新应用。
+
+```shell
+docker compose pull app &&
+docker compose up -d --no-deps --pull never --wait app &&
+docker compose exec -T app ./listmonk --version
+```
+
+也可以改用下方脚本，在上一级目录按时间备份当前镜像、配置、数据库和上传文件。脚本先拉取新镜像，再停应用备份。启动时直接使用刚拉取的镜像，保持 PostgreSQL 容器不变。
 
 ```shell
 (
   set -e
   umask 077
-  backup="../listmonk-backup-$(date +%Y%m%d-%H%M%S)"
+  stamp=$(date +%Y%m%d-%H%M%S)
+  backup="../listmonk-backup-$stamp"
   mkdir "$backup"
-  git rev-parse HEAD > "$backup/revision"
-  git pull --ff-only
-  docker compose build --build-arg REVISION="$(git rev-parse --short HEAD)" \
-    --build-arg LISTMONK_VERSION="$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*-*' 2>/dev/null || echo listmonk_diy)" app
+  old_image=$(docker inspect --format '{{.Image}}' "$(docker compose ps -q app)")
+  docker image tag "$old_image" "listmonk-diy:backup-$stamp"
+  docker image save -o "$backup/app.tar" "listmonk-diy:backup-$stamp"
+  cp docker-compose.yml "$backup/"
+  if [ -f .env ]; then cp .env "$backup/"; fi
 
+  docker compose pull app
   docker compose stop app
   docker compose exec -T db sh -c 'pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > "$backup/db.dump"
   docker compose exec -T db pg_restore -l < "$backup/db.dump" > /dev/null
   cp -R uploads "$backup/"
-  if [ -f .env ]; then cp .env "$backup/"; fi
-  docker compose up -d --wait
+  docker compose up -d --no-deps --pull never --wait app
   docker compose exec -T app ./listmonk --version
 )
 ```
 
-脚本先拉取并构建新版本，再停应用备份。备份失败会中止更新，此时可用 `docker compose start app` 重新启动原容器。升级成功后，版本输出中的提交号应与 `git rev-parse --short HEAD` 一致。
-
-`pg_restore -l` 只读取备份目录。按[恢复步骤](docs/docs/content/upgrade.md#downgrade)使用 `pg_restore --exit-on-error --single-transaction` 将归档恢复至新库。恢复或核验失败时，保持应用停止。
-
-**不要执行 `docker compose down -v` 或手动运行非幂等的 `--install`**，这会删除数据卷或重建表。迁移后如需回滚，先停应用，用备份中的 `revision` 找回原代码，将 `db.dump` 恢复到空库，并恢复对应的配置和上传文件，再启动旧版。
-
-旧部署请留意端口和容器名的变化。应用默认只允许本机访问，数据库不再映射宿主机的 5432 端口。容器名由 Compose 生成，依赖固定名称的脚本可改用 `docker compose exec app` 或 `docker compose exec db`。
-
-如果之前按旧 README 下载了上游 Compose 文件，请先核对镜像来源、PostgreSQL 主版本、项目名、卷名和挂载路径。上游与本仓库的迁移记录可能不同，先在隔离的备份副本上验证兼容性，勿将新安装直接指向原库。
+如果备份失败且应用尚未替换，可用 `docker compose start app` 启动原容器。`pg_restore -l` 仅检查归档目录。迁移后如需回滚，请按[恢复步骤](docs/docs/content/upgrade.md#downgrade)恢复匹配的数据库和镜像。**不要执行 `docker compose down -v` 或手动运行非幂等的 `--install`**，以免删除数据卷或重建表。
 
 ### 二进制
 
