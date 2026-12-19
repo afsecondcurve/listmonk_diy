@@ -840,21 +840,21 @@ func (im *Importer) checkInList(domain string, hasWildcards bool, mp map[string]
 		return true
 	}
 
-	// If there are wildcards in the list and the email domain has a subdomain, check that.
-	if hasWildcards && strings.Count(domain, ".") > 1 {
-		parts := strings.Split(domain, ".")
-
-		// Replace the first part of the subdomain with * and check if that exists in the list.
-		// Eg: test.mail.example.com => *.mail.example.com
-		parts[0] = "*"
-		domain = strings.Join(parts, ".")
-
-		if _, ok := mp[domain]; ok {
-			return true
-		}
+	if !hasWildcards {
+		return false
 	}
 
-	return false
+	// 通配规则覆盖任意深度的子域。只按完整标签回溯，不扩大精确域名或单个顶级域的范围。
+	for {
+		_, parent, ok := strings.Cut(domain, ".")
+		if !ok || !strings.Contains(parent, ".") {
+			return false
+		}
+		if _, ok := mp["*."+parent]; ok {
+			return true
+		}
+		domain = parent
+	}
 }
 
 // mapCSVHeaders takes a list of headers obtained from a CSV file, a map of known headers,

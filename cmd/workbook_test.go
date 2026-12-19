@@ -74,8 +74,8 @@ func TestWorkbookMapping(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	im := subimporter.New(subimporter.Options{DomainBlocklist: []string{"blocked.invalid"}}, nil, l)
-	rows := [][]string{{"邮箱地址", "客户姓名", "公司名称", "等级", "Email"}, {" Alice@Example.invalid ", "张三", "山海", "VIP"}, nil, {"alice@example.invalid"}, {"bad"}, {"u@blocked.invalid"}, {"new@example.invalid"}}
+	im := subimporter.New(subimporter.Options{DomainBlocklist: []string{"*.blocked.invalid"}}, nil, l)
+	rows := [][]string{{"邮箱地址", "客户姓名", "公司名称", "等级", "Email"}, {" Alice@Example.invalid ", "张三", "山海", "VIP"}, nil, {"alice@example.invalid"}, {"bad"}, {"u@blocked.invalid"}, {"u@one.two.blocked.invalid"}, {"new@example.invalid"}}
 	mapping := suggestWorkbookFields(rows[0])
 	if !slices.Equal(mapping, []string{"email", "name", "attr:company", "attr:tier", "ignore"}) {
 		t.Fatal(mapping)
@@ -86,7 +86,7 @@ func TestWorkbookMapping(t *testing.T) {
 		}
 	}
 	result, contacts := mapWorkbookRows(rows, mapping, im, l)
-	if result.Total != 5 || result.Invalid != 2 || result.Duplicates != 1 || len(contacts) != 2 || result.Issues[0].Row != 4 || contacts[0].Email != "alice@example.invalid" || contacts[0].Attributes["company"] != "山海" || contacts[1].Name != "New" {
+	if result.Total != 6 || result.Invalid != 3 || result.Duplicates != 1 || len(contacts) != 2 || result.Issues[0].Row != 4 || contacts[0].Email != "alice@example.invalid" || contacts[0].Attributes["company"] != "山海" || contacts[1].Name != "New" {
 		t.Fatalf("unexpected mapping: %+v", result)
 	}
 }

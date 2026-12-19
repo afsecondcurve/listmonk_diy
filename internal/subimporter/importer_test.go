@@ -167,13 +167,36 @@ func TestImportDomainRules(t *testing.T) {
 	f(nil, []string{"example.com"}, "a@mail.example.com", true)
 	f(nil, []string{"*.example.com"}, "a@example.com", false)
 	f(nil, []string{"*.example.com"}, "a@mail.example.com", false)
+	f(nil, []string{"*.example.com"}, "a@Team.Mail.Example.com", false)
+	f(nil, []string{"*.example.com"}, "a@team.notexample.com", true)
+	f(nil, []string{"example.com"}, "a@team.mail.example.com", true)
 	f(nil, []string{"*.example.com"}, "a@other.com", true)
 	f([]string{"example.com"}, nil, "a@example.com", true)
 	f([]string{"example.com"}, nil, "a@other.com", false)
 	f([]string{"*.example.com"}, nil, "a@example.com", true)
 	f([]string{"*.example.com"}, nil, "a@mail.example.com", true)
+	f([]string{"*.example.com"}, nil, "a@one.two.mail.example.com", true)
+	f([]string{"*.example.com"}, nil, "a@team.notexample.com", false)
+	f([]string{"*.mail.example.com"}, nil, "a@team.example.com", false)
+	f([]string{"*.example.com"}, []string{"team.mail.example.com"}, "a@team.mail.example.com", true)
 	f([]string{"example.com"}, []string{"example.com"}, "a@example.com", true) // Allowlist takes precedence.
 	f([]string{"example.com"}, []string{"other.com"}, "a@third.com", false)
+}
+
+func TestImportWildcardCSV(t *testing.T) {
+	im := New(Options{DomainBlocklist: []string{"*.blocked.invalid"}}, nil, importerI18n(t))
+	s := importerSession(t, im, SessionOpt{Filename: "domains.csv"})
+	input := "email,name\na@one.two.blocked.invalid,A\nb@notblocked.invalid,B\n"
+	if err := s.LoadCSV(importerFile(t, "domains.csv", []byte(input)), ','); err != nil {
+		t.Fatal(err)
+	}
+	var emails []string
+	for sub := range s.subQueue {
+		emails = append(emails, sub.Email)
+	}
+	if !reflect.DeepEqual(emails, []string{"b@notblocked.invalid"}) {
+		t.Fatalf("unexpected CSV rows: %v", emails)
+	}
 }
 
 func TestImportCSV(t *testing.T) {
