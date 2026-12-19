@@ -113,6 +113,8 @@ Use the original directory and Compose project name. Keep the existing database 
 
 The script pulls and builds the new code before stopping the app for backup. If the backup fails, the script stops and you can restart the original container with `docker compose start app`. After a successful update, the reported commit should match `git rev-parse --short HEAD`.
 
+`pg_restore -l` only lists the archive contents. Follow the [restore procedure](docs/docs/content/upgrade.md#downgrade) to restore into a new database with `pg_restore --exit-on-error --single-transaction`. Keep the app stopped if restoration or verification fails.
+
 **Avoid `docker compose down -v` and a manual, non-idempotent `--install`.** They can delete the volume or recreate tables. To roll back after a migration, stop the app, retrieve the code recorded in the backup's `revision` file, restore `db.dump` into an empty database, restore the matching configuration and uploads, then start the old version.
 
 For older deployments, check port bindings and container names. The app now defaults to loopback, and PostgreSQL no longer publishes host port 5432. Compose generates container names. Use `docker compose exec app` or `docker compose exec db` in scripts that relied on fixed names.

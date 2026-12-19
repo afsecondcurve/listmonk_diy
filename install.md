@@ -572,27 +572,40 @@ find "$BACKUP_DIR" -type f -mtime +14 -delete
 
 ### 恢复要点
 
+在维护窗口停掉所有应用实例，保留当前数据库、配置和上传目录。将 `STAMP` 替换为同一批备份的时间，确认 `listmonk_restore` 和暂存目录尚不存在。以下命令将归档恢复到新库，任一步失败都会中止，应用保持停止。
 
+```bash
+(
+  set -e
+  umask 077
+  PG_BIN=/www/server/pgsql/bin
+  BACKUP_DIR=/www/backup/listmonk
+  STAMP=YYYY-MM-DD-HHMM
+  STAGE="/var/lib/listmonk/restore-$STAMP"
+  test -s "$BACKUP_DIR/listmonk-$STAMP.dump"
+  test -s "$BACKUP_DIR/uploads-$STAMP.tar.gz"
+  systemctl stop listmonk
+  mkdir "$STAGE"
+  tar xzf "$BACKUP_DIR/uploads-$STAMP.tar.gz" -C "$STAGE"
+  chown -R listmonk:listmonk "$STAGE/uploads"
 
+  sudo -u postgres "$PG_BIN/createdb" -O listmonk -E UTF8 -T template0 listmonk_restore
+  sudo -u postgres "$PG_BIN/psql" -X -v ON_ERROR_STOP=1 -d listmonk_restore \
+    -c "CREATE EXTENSION IF NOT EXISTS pgcrypto; CREATE EXTENSION IF NOT EXISTS pg_trgm;"
+  sudo -u postgres "$PG_BIN/pg_restore" --exit-on-error --single-transaction \
+    --no-owner --no-comments --role=listmonk -d listmonk_restore < "$BACKUP_DIR/listmonk-$STAMP.dump"
+  sudo -u postgres "$PG_BIN/psql" -X -v ON_ERROR_STOP=1 -d listmonk_restore <<'SQL'
+SET ROLE listmonk;
+SELECT value->>-1 FROM settings WHERE key = 'migrations';
+SELECT count(*) FROM subscribers;
+SELECT count(*) FROM campaigns;
+SQL
+)
 ```
-systemctl stop listmonk
-PG_BIN=/www/server/pgsql/bin
 
-sudo -u postgres "$PG_BIN/dropdb" listmonk
-sudo -u postgres "$PG_BIN/createdb" -O listmonk -E UTF8 -T template0 listmonk
-sudo -u postgres "$PG_BIN/psql" -d listmonk -c "CREATE EXTENSION IF NOT EXISTS pgcrypto; CREATE EXTENSION IF NOT EXISTS pg_trgm;"
-sudo -u postgres "$PG_BIN/pg_restore" -d listmonk --no-owner --role=listmonk /www/backup/listmonk/listmonk-YYYY-MM-DD-HHMM.dump
+扩展由 `postgres` 创建，应用角色无权改写扩展注释，因此这里用 `--no-comments` 跳过归档里的所有数据库对象注释。若恢复失败，检查备份格式、磁盘空间和扩展权限，另选空库和暂存目录重试。
 
-rm -rf /var/lib/listmonk/uploads
-tar xzf /www/backup/listmonk/uploads-YYYY-MM-DD-HHMM.tar.gz -C /var/lib/listmonk
-chown -R listmonk:listmonk /var/lib/listmonk/uploads
-
-systemctl start listmonk
-```
-
-（执行前把文件名替换为实际备份文件。）
-
-
+核对迁移版本、联系人和任务数量、上传文件及备份后的新增数据。确认无误后，将 `/etc/listmonk/config.toml` 的 `[db]` 下 `database` 指向 `listmonk_restore`，把原 `/var/lib/listmonk/uploads` 改名保留，再将暂存目录中的 `uploads` 移到原位置。回滚时先换回匹配的二进制，核对在途投递记录，确认不会重复发送后再执行 `systemctl start listmonk`。后续备份命令也要使用切换后的库名。
 
 ***
 

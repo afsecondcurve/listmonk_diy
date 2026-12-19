@@ -115,6 +115,8 @@ docker compose up -d --build --wait
 
 脚本先拉取并构建新版本，再停应用备份。备份失败会中止更新，此时可用 `docker compose start app` 重新启动原容器。升级成功后，版本输出中的提交号应与 `git rev-parse --short HEAD` 一致。
 
+`pg_restore -l` 只读取备份目录。按[恢复步骤](docs/docs/content/upgrade.md#downgrade)使用 `pg_restore --exit-on-error --single-transaction` 将归档恢复至新库。恢复或核验失败时，保持应用停止。
+
 **不要执行 `docker compose down -v` 或手动运行非幂等的 `--install`**，这会删除数据卷或重建表。迁移后如需回滚，先停应用，用备份中的 `revision` 找回原代码，将 `db.dump` 恢复到空库，并恢复对应的配置和上传文件，再启动旧版。
 
 旧部署请留意端口和容器名的变化。应用默认只允许本机访问，数据库不再映射宿主机的 5432 端口。容器名由 Compose 生成，依赖固定名称的脚本可改用 `docker compose exec app` 或 `docker compose exec db`。

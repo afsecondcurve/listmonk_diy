@@ -14,61 +14,50 @@ If you installed listmonk as a service, you will need to stop it before overwrit
 If it's not running as a service, `pkill -9 listmonk` will stop the listmonk process.
 
 ## Docker
-**Important:** The following instructions are for the new [docker-compose.yml](https://github.com/knadh/listmonk/blob/master/docker-compose.yml) file.
 
-```shell
-docker compose down app
-docker compose pull
-docker compose up app -d
-```
-
-If you are using an older docker-compose.yml file, you have to run the `--upgrade` step manually.
-
-```shell
-docker-compose down
-docker-compose pull && docker-compose run --rm app ./listmonk --upgrade
-docker-compose up -d app db
-```
+Use the [upgrade steps in this fork's README](https://github.com/afsecondcurve/listmonk_diy#update-to-the-latest-version-of-this-fork). Keep the Compose project name, database credentials, data volume, and uploads together. The app builds from the checked-out source and runs migrations at startup.
 
 ## Nightly
 See [here](installation.md#nightly) for instructions on how to access the nightly builds.
 
------------
-
 ## Downgrade
 
-To restore a previous version, you have to restore the DB for that particular version. DBs that have been upgraded with a particular version shouldn't be used with older versions. There may be DB changes that a new version brings that are incompatible with previous versions.
+Stop all application instances before restoring. Preserve the current database and uploads. A rollback can lose changes made since the backup, including delivery records. Reconcile any in-flight deliveries before allowing campaigns to resume.
 
-**General steps:**
+### Restore a Docker backup into a new database
 
-1. Stop listmonk.
-2. Restore your pre-upgrade database.
-3. If you're using `docker compose`, edit `docker-compose.yml` and change `listmonk:latest` to `listmonk:v2.4.0` _(for example)_.
-4. Restart.
+Keep the original `db` service running. Run these commands in the original Compose project and replace the backup path. The README creates a custom-format archive with `pg_dump -Fc`. Listing it with `pg_restore -l` only checks the archive directory.
 
-**Example with docker:**
+```shell
+(
+  set -e
+  backup=../listmonk-backup-YYYYMMDD-HHMMSS
+  test -s "$backup/db.dump"
+  docker compose stop app
+  docker compose exec -T db sh -ec '
+    createdb -U "$POSTGRES_USER" -T template0 listmonk_restore
+    pg_restore --exit-on-error --single-transaction --no-owner -U "$POSTGRES_USER" -d listmonk_restore
+  ' < "$backup/db.dump"
+  docker compose exec -T db sh -ec 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d listmonk_restore' <<'SQL'
+SELECT value->>-1 FROM settings WHERE key = 'migrations';
+SELECT count(*) FROM subscribers;
+SELECT count(*) FROM campaigns;
+SQL
+)
+```
 
-1. Stop listmonk (app):
-```
-sudo docker stop listmonk_app
-```
-2. Restore your pre-upgrade db (required) _(be careful, this will wipe your existing DB)_:
-```
-psql -h 127.0.0.1 -p 5432 -U listmonk
-drop schema public cascade;
-create schema public;
-\q
-psql -h 127.0.0.1 -p 5432 -U listmonk -W listmonk < listmonk-preupgrade-db.sql
-```
-3. Edit the `docker-compose.yml`:
-```
-x-app-defaults: &app-defaults
-  restart: unless-stopped
-  image: listmonk/listmonk:v2.4.0
-```
-4. Restart:
-`sudo docker compose up -d app db nginx certbot`
+The example requires an unused database name. If any step fails, leave the app stopped. Check the error, extension privileges and backup format. Retry with a new empty database. The app's startup sequence can initialize an empty database if the settings table is missing.
 
+**Plain SQL backups only.** For a single-database SQL dump without database creation, connection switches or transaction control, replace the archive restore step with the following block. Use it on its own, with the application stopped and a fresh target name. Perform the same verification queries afterward.
+
+```shell
+docker compose exec -T db sh -ec '
+  createdb -U "$POSTGRES_USER" -T template0 listmonk_restore
+  psql -X -v ON_ERROR_STOP=1 --single-transaction -U "$POSTGRES_USER" -d listmonk_restore -f -
+' < listmonk-preupgrade-db.sql
+```
+
+Check the migration version, row counts and uploads against the backup. Restore the application source recorded in `revision`, the matching configuration and the corresponding uploads. For this fork's Compose file, set `POSTGRES_DB=listmonk_restore` in the restored `.env` and check that the shell does not override it. Keep the original volume and project name. Only after verification, run `docker compose up -d --build --wait` and check the logs.
 
 ## Upgrading to v4.x.x
 v4 is a major upgrade from prior versions with significant changes to certain important features and behaviour. It is the first version to have multi-user support and full fledged user management. Prior versions only had a simple BasicAuth for both admin login (browser prompt) and API calls, with the username and password defined in the TOML configuration file.
