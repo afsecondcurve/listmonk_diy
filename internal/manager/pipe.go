@@ -19,6 +19,7 @@ type pipe struct {
 	totalSent  atomic.Int64
 	errors     atomic.Uint64
 	stopped    atomic.Bool
+	stopCh     chan struct{}
 	withErrors atomic.Bool
 
 	lastFetched int
@@ -53,9 +54,10 @@ func (m *Manager) newPipe(c *models.Campaign) (*pipe, error) {
 	p := &pipe{
 		camp: c,
 
-		rate: ratecounter.NewRateCounter(time.Minute),
-		wg:   &sync.WaitGroup{},
-		m:    m,
+		rate:   ratecounter.NewRateCounter(time.Minute),
+		wg:     &sync.WaitGroup{},
+		stopCh: make(chan struct{}),
+		m:      m,
 	}
 
 	p.totalSent.Store(int64(c.Sent))
@@ -104,13 +106,23 @@ func (p *pipe) NextSubscribers() (bool, error) {
 	// 只推进本次扫描的内存游标；未领取的记录在下次恢复时仍为 pending。
 	p.lastFetched = subs[len(subs)-1].ID
 
-	// Is there a sliding window limit configured?
-	hasSliding := p.m.cfg.SlidingWindow &&
-		p.m.cfg.SlidingWindowRate > 0 &&
-		p.m.cfg.SlidingWindowDuration.Seconds() > 1
+	m := p.m
+	limited := m.cfg.SlidingWindow && m.cfg.SlidingWindowRate > 0 && m.cfg.SlidingWindowDuration >= time.Second
 
 	// Push messages.
 	for _, s := range subs {
+		// 仅下一封需要额度时才等待，最后一封入队后可直接结束任务。
+		// 在渲染前等待，避免提前生成带有效期的个人链接。
+		if limited && m.slidingCount >= m.cfg.SlidingWindowRate {
+			if wait := m.cfg.SlidingWindowDuration - time.Since(m.slidingStart); wait > 0 {
+				m.log.Printf("campaign queue limit reached (%d per %s), waiting %s", m.slidingCount, m.cfg.SlidingWindowDuration, wait)
+				select {
+				case <-p.stopCh:
+					return false, nil
+				case <-time.After(wait):
+				}
+			}
+		}
 		if p.stopped.Load() {
 			return false, nil
 		}
@@ -126,34 +138,22 @@ func (p *pipe) NextSubscribers() (bool, error) {
 			continue
 		}
 
-		// Push the message to the queue while blocking and waiting until
-		// the queue is drained.
-		p.m.campMsgQ <- msg
+		select {
+		case <-p.stopCh:
+			// newMessage 已登记等待计数，未入队时没有 worker 负责释放。
+			p.wg.Done()
+			return false, nil
+		case m.campMsgQ <- msg:
+		}
 
-		// Check if the sliding window is active.
-		if hasSliding {
-			diff := time.Since(p.m.slidingStart)
-
-			// Window has expired. Reset the clock.
-			if diff >= p.m.cfg.SlidingWindowDuration {
-				p.m.slidingStart = time.Now()
-				p.m.slidingCount = 0
+		// 队列阻塞可能跨过窗口边界，按实际入队时刻重置并计入新窗口。
+		if limited {
+			now := time.Now()
+			if now.Sub(m.slidingStart) >= m.cfg.SlidingWindowDuration {
+				m.slidingStart = now
+				m.slidingCount = 0
 			}
-
-			// Have the messages exceeded the limit?
-			p.m.slidingCount++
-			if p.m.slidingCount >= p.m.cfg.SlidingWindowRate {
-				wait := p.m.cfg.SlidingWindowDuration - diff
-
-				p.m.log.Printf("messages exceeded (%d) for the window (%v since %s). Sleeping for %s.",
-					p.m.slidingCount,
-					p.m.cfg.SlidingWindowDuration,
-					p.m.slidingStart.Format(time.RFC822Z),
-					wait.Round(time.Second)*1)
-
-				p.m.slidingCount = 0
-				time.Sleep(wait)
-			}
+			m.slidingCount++
 		}
 	}
 
@@ -182,7 +182,7 @@ func (p *pipe) OnError() {
 // marking .wg, the waitgroup counter as done. That triggers cleanup().
 func (p *pipe) Stop(withErrors bool) {
 	// Already stopped.
-	if p.stopped.Load() {
+	if !p.stopped.CompareAndSwap(false, true) {
 		return
 	}
 
@@ -190,7 +190,7 @@ func (p *pipe) Stop(withErrors bool) {
 		p.withErrors.Store(true)
 	}
 
-	p.stopped.Store(true)
+	close(p.stopCh)
 }
 
 // newMessage returns a campaign message while internally incrementing the

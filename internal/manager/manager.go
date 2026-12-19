@@ -122,9 +122,8 @@ type Manager struct {
 	campMsgQ  chan CampaignMessage
 	msgQ      chan models.Message
 
-	// Sliding window keeps track of the total number of messages sent in a period
-	// and on reaching the specified limit, waits until the window is over before
-	// sending further messages.
+	// 保留原配置名。所有群发任务共用固定窗口，仅由 Run 串行处理批次时读写。
+	// 按成功入队计数，不含试发、事务邮件和 SMTP 连接池内部的重试。
 	slidingCount int
 	slidingStart time.Time
 

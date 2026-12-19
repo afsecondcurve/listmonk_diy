@@ -110,13 +110,13 @@ func TestCampaignAudienceSQL(t *testing.T) {
 	}
 	defer tx.Rollback()
 	if _, err := tx.Exec(`SET LOCAL search_path TO pg_temp;
-		CREATE TEMP TABLE lists (id int, optin text,uuid uuid);
+		CREATE TEMP TABLE lists (id int, optin text, uuid uuid, name text, type text);
 		CREATE TEMP TABLE campaigns(id int PRIMARY KEY,status text,type text, messenger text, last_subscriber_id int default 0, sent int default 0, to_send int, max_subscriber_id int, started_at timestamptz, send_at timestamptz, updated_at timestamptz, template_id int, delivery_initialized bool default false);
 		CREATE TEMP TABLE templates(id int,body text,is_default bool);
 		CREATE TEMP TABLE campaign_media(campaign_id int,media_id int);
 		CREATE TEMP TABLE campaign_deliveries(campaign_id int,subscriber_id int,status text default 'pending',messenger text,primary key (campaign_id,subscriber_id));
 		CREATE TEMP TABLE subscribers (id int, status text);
-		CREATE TEMP TABLE subscriber_lists (subscriber_id int, list_id int, status text);
+		CREATE TEMP TABLE subscriber_lists (subscriber_id int, list_id int, status text, created_at timestamptz, updated_at timestamptz);
 		CREATE TEMP TABLE campaign_lists (campaign_id int, list_id int);
 		INSERT INTO lists VALUES (1,'single'), (2,'double'), (3,'single');
 		INSERT INTO subscribers VALUES (1,'enabled'),(2,'enabled'),(3,'enabled'),(4,'enabled'),(5,'blocklisted'),(6,'disabled'),(7,'disabled');
