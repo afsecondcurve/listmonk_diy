@@ -1610,6 +1610,16 @@ section.lists {
 
 /* Campaigns */
 section.campaigns {
+    .search-form {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        align-items: center;
+        gap: var(--space-2);
+        min-width: 0;
+
+        fieldset, input { min-width: 0; }
+    }
+
     td.name .lists {
         margin-top: var(--space-2);
         row-gap: var(--space-1);

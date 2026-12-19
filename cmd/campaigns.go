@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -52,6 +53,11 @@ var (
 	reFromAddress = regexp.MustCompile(`((.+?)\s)?<(.+?)@(.+?)>`)
 	reSlug        = regexp.MustCompile(`[^\p{L}\p{M}\p{N}]`)
 
+	campaignFilterStatuses = []string{
+		models.CampaignStatusDraft, models.CampaignStatusScheduled, models.CampaignStatusRunning,
+		models.CampaignStatusPaused, models.CampaignStatusFinished, models.CampaignStatusCancelled,
+	}
+
 	// campaignsQueryDefaults is the allow list of filter query params.
 	campaignsQueryDefaults = map[string]string{
 		"page":     "",
@@ -70,6 +76,7 @@ type campaignsView struct {
 	adminView
 
 	Campaigns []models.Campaign
+	Statuses  []string
 	Page      models.PageProps
 }
 
@@ -253,6 +260,7 @@ func (a *App) ViewCampaigns(c *echo.Context) error {
 	data := campaignsView{
 		adminView: newAdminView(c, a.adminLanguage(c).L.T("globals.terms.campaigns"), "", "campaigns.all"),
 		Campaigns: camps,
+		Statuses:  campaignFilterStatuses,
 		Page:      props,
 	}
 
@@ -262,6 +270,12 @@ func (a *App) ViewCampaigns(c *echo.Context) error {
 // getViewCampaigns queries paginated campaigns for the HTML list view.
 func (a *App) getViewCampaigns(c *echo.Context, listIDs ...int) ([]models.Campaign, models.PageProps, error) {
 	q := makeQuery(c.Request().URL.Query(), campaignsQueryDefaults)
+	for _, status := range q["status"] {
+		if !slices.Contains(campaignFilterStatuses, status) {
+			l := a.adminLanguage(c).L
+			return nil, models.PageProps{}, echo.NewHTTPError(http.StatusBadRequest, l.Ts("globals.messages.invalidFields", "name", l.T("globals.fields.status")))
+		}
+	}
 
 	// Get the authenticated user.
 	user := auth.GetUser(c)

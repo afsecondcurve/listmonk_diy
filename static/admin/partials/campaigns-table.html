@@ -105,7 +105,7 @@
 								<div>
 									<a href="{{ $base }}/{{ .ID }}" class="unstyled">{{ .Name }}</a>
 									{{- if eq .Type "optin" }}
-										<a href="{{ $tableBase }}?{{ $d.Page.Encode "type" "page" }}&type=optin" title="{{ $root.L.T "globals.buttons.filter" }} {{ $root.L.T "lists.optin" }}">{{ Badge (list (Icon "user-check") ($root.L.T "lists.optin")) "small outline" }}</a>
+										<a href="{{ $d.Page.FilterURL (printf "%s?type=optin" $tableBase) "type" }}" title="{{ $root.L.T "globals.buttons.filter" }} {{ $root.L.T "lists.optin" }}">{{ Badge (list (Icon "user-check") ($root.L.T "lists.optin")) "small outline" }}</a>
 									{{- end }}
 									<div class="subject text-8 text-light">
 										<a href="{{ $base }}/{{ .ID }}" class="unstyled">{{ .Subject }}</a>
@@ -113,7 +113,7 @@
 								</div>
 								{{- if .Tags }}
 									<div class="hstack gap-2 text-8">
-										{{ range .Tags }}<a href="?{{ $d.Page.Encode "tag" "page" }}&tag={{ . }}" title="{{ $root.L.T "globals.buttons.filter" }} {{ . }}" class="tag">#{{ . }}</a>{{ end }}
+										{{ range .Tags }}<a href="{{ $d.Page.FilterURL (printf "%s?tag=%s" $tableBase (urlquery .)) "tag" }}" title="{{ $root.L.T "globals.buttons.filter" }} {{ . }}" class="tag">#{{ . }}</a>{{ end }}
 									</div>
 								{{- end }}
 								{{- if $lists }}
@@ -153,7 +153,7 @@
 					</td>
 					<td class="type">
 						<div class="vstack gap-1">
-							<a href="{{ $tableBase }}?{{ $d.Page.Encode "status" "page" }}&status={{ .Status }}" title="{{ $root.L.T "globals.buttons.filter" }} {{ $root.L.T (printf "globals.terms.%s" .Status) }}">
+							<a href="{{ $d.Page.FilterURL (printf "%s?status=%s" $tableBase .Status) "status" }}" title="{{ $root.L.T "globals.buttons.filter" }} {{ $root.L.T (printf "globals.terms.%s" .Status) }}">
 								{{ Badge (list (Dot) ($root.L.T (printf "globals.terms.%s" .Status))) (printf "enum status-%s" .Status) }}
 								{{- if eq .Status "running" }}<span class="spinner" data-spinner="small" aria-busy="true"></span>{{ end }}
 							</a>

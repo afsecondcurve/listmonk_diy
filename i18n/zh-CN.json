@@ -336,6 +336,7 @@
     "campaigns.onlyDraftAsScheduled": "只有草稿或已暂停的邮件任务可以设置定时发送。",
     "campaigns.onlyPausedDraft": "只能启动处于草稿或已暂停状态的邮件任务。",
     "campaigns.onlyScheduledAsDraft": "只有已定时的邮件任务可以转为草稿。",
+    "campaigns.allStatuses": "全部状态",
     "campaigns.queryPlaceholder": "搜索任务名称或邮件主题",
     "campaigns.schedule": "定时发送",
     "campaigns.sendLater": "设置定时发送",

@@ -336,6 +336,7 @@
     "campaigns.onlyDraftAsScheduled": "Only draft or paused campaigns can be scheduled.",
     "campaigns.onlyPausedDraft": "Only paused campaigns and drafts can be started.",
     "campaigns.onlyScheduledAsDraft": "Only scheduled campaigns can be saved as drafts.",
+    "campaigns.allStatuses": "All statuses",
     "campaigns.queryPlaceholder": "Name or subject",
     "campaigns.schedule": "Schedule campaign",
     "campaigns.sendLater": "Send later",
