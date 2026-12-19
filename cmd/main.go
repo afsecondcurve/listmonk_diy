@@ -343,9 +343,9 @@ func main() {
 		go app.runReplyIMAP(workerCtx)
 	}
 
-	// Star the update checker.
+	// 开关沿用旧设置，重载时同时停止等待或进行中的版本检查。
 	if ko.Bool("app.check_updates") {
-		go app.checkUpdates(versionString, time.Hour*24)
+		go app.checkUpdates(workerCtx, versionString, 24*time.Hour)
 	}
 
 	// Start the app server.

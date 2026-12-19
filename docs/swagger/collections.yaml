@@ -2168,7 +2168,9 @@ components:
             lang:
               type: string
             update:
-              type: string
+              type: object
+              nullable: true
+              description: Stable release information for afsecondcurve/listmonk_diy, or null when unavailable.
             needs_restart:
               type: boolean
             version:

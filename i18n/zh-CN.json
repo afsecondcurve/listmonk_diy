@@ -811,7 +811,7 @@
     "settings.general.adminNotifEmails": "管理员通知邮箱",
     "settings.general.adminNotifEmailsHelp": "用于接收导入进度、邮件任务完成或失败等通知。多个邮箱地址用英文逗号分隔。",
     "settings.general.checkUpdates": "检查更新",
-    "settings.general.checkUpdatesHelp": "定期检查新的应用程序版本并通知。",
+    "settings.general.checkUpdatesHelp": "每天检查一次 GitHub 上 afsecondcurve/listmonk_diy 的最新正式版本。仅提醒，不自动安装。",
     "settings.general.enablePublicArchive": "启用公开邮件存档",
     "settings.general.enablePublicArchiveHelp": "在公开网站上展示已启用公开存档的邮件任务内容。",
     "settings.general.enablePublicArchiveRSSContent": "在RSS源中显示完整内容",

@@ -811,7 +811,7 @@
     "settings.general.adminNotifEmails": "Admin notification e-mails",
     "settings.general.adminNotifEmailsHelp": "Comma-separated list of e-mail addresses to which admin notifications such as import updates, campaign completion, failure, etc. should be sent.",
     "settings.general.checkUpdates": "Check for updates",
-    "settings.general.checkUpdatesHelp": "Periodically check for new app releases and notify.",
+    "settings.general.checkUpdatesHelp": "Check GitHub for stable releases of afsecondcurve/listmonk_diy once a day. Updates are never installed automatically.",
     "settings.general.enablePublicArchive": "Enable public mailing list archive",
     "settings.general.enablePublicArchiveHelp": "Publish campaigns on which archiving is enabled on the public website.",
     "settings.general.enablePublicArchiveRSSContent": "Show full content in RSS feed",

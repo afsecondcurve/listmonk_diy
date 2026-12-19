@@ -1,5 +1,5 @@
 {{ define "admin-global-notices" }}
-	{{- /* Upstream update notices: a new release and/or broadcast messages. */ -}}
+	{{- /* 本仓库的版本提醒。 */ -}}
 	{{- $hasUpdate := false }}
 	{{- with .ConfigJS.Update }}{{ if or .Update.IsNew .Messages }}{{ $hasUpdate = true }}{{ end }}{{ end }}
 
