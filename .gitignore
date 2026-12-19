@@ -7,6 +7,7 @@ scripts/.icons/
 .workbuddy
 
 config.toml
+.env
 docker-compose.override.yml
 node_modules
 listmonk

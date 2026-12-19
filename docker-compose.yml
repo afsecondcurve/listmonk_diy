@@ -1,30 +1,37 @@
-# All LISTMONK_* env variables also support the LISTMONK_*_FILE pattern for loading secrets from files with Docker secrets and Podman
-# eg: LISTMONK_ADMIN_USER -> LISTMONK_ADMIN_USER_FILE=/path/to/file_with_value
-
-x-db-credentials: &db-credentials                             # Use the default POSTGRES_ credentials if they're available or simply default to "listmonk"
-  POSTGRES_USER: &db-user listmonk                            # for database user, password, and database name
-  POSTGRES_PASSWORD: &db-password listmonk
-  POSTGRES_DB: &db-name listmonk
+# 应用和数据库共用同一组连接参数。已有数据卷必须沿用原有凭据。
+x-db-credentials: &db-credentials
+  POSTGRES_USER: &db-user ${POSTGRES_USER:-listmonk}
+  POSTGRES_PASSWORD: &db-password ${POSTGRES_PASSWORD:-listmonk}
+  POSTGRES_DB: &db-name ${POSTGRES_DB:-listmonk}
 
 services:
-  # listmonk app
   app:
-    image: listmonk/listmonk:latest
-    container_name: listmonk_app
+    # 由当前检出的源码构建，镜像名由 Compose 按项目生成。
+    build: .
     restart: unless-stopped
     ports:
-      - "9000:9000"                                           # To change the externally exposed port, change to: $custom_port:9000
+      - "${LISTMONK_BIND:-127.0.0.1:9000}:9000"
     networks:
       - listmonk
-    hostname: listmonk.example.com                            # Recommend using FQDN for hostname
+    hostname: listmonk.example.com
     depends_on:
-      - db
-    command: [sh, -c, "./listmonk --install --idempotent --yes --config '' && ./listmonk --upgrade --yes --config '' && ./listmonk --config ''"]
-                                                              # --config (file) param is set to empty so that listmonk only uses the env vars (below) for config.
-                                                              # --install --idempotent ensures that DB installation happens only once on an empty DB, on the first ever start.
-                                                              # --upgrade automatically runs any DB migrations when a new image is pulled.
-
-    environment:                                              # The same params as in config.toml are passed as env vars here.
+      db:
+        condition: service_healthy
+    # 已存在 settings 表时跳过安装。升级失败时停止启动，避免使用不完整的数据库结构。
+    command:
+      - sh
+      - -ec
+      - |
+        ./listmonk --install --idempotent --yes --config ''
+        ./listmonk --upgrade --yes --config ''
+        exec ./listmonk --config ''
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9000/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
+    environment:
       LISTMONK_app__address: 0.0.0.0:9000
       LISTMONK_db__user: *db-user
       LISTMONK_db__password: *db-password
@@ -36,28 +43,25 @@ services:
       LISTMONK_db__max_idle: 25
       LISTMONK_db__max_lifetime: 300s
       TZ: Etc/UTC
-      LISTMONK_ADMIN_USER: ${LISTMONK_ADMIN_USER:-}           # If these (optional) are set during the first `docker compose up`, then the Super Admin user is automatically created.
-      LISTMONK_ADMIN_PASSWORD: ${LISTMONK_ADMIN_PASSWORD:-}   # Otherwise, the user can be setup on the web app after the first visit to http://localhost:9000
+      # 首次安装可同时指定这两项，留空则在后台创建管理员。
+      LISTMONK_ADMIN_USER: ${LISTMONK_ADMIN_USER:-}
+      LISTMONK_ADMIN_PASSWORD: ${LISTMONK_ADMIN_PASSWORD:-}
     volumes:
-      - ./uploads:/listmonk/uploads:rw                        # Mount an uploads directory on the host to /listmonk/uploads inside the container.
-                                                              # To use this, change directory path in Admin -> Settings -> Media to /listmonk/uploads
+      - ./uploads:/listmonk/uploads:rw
 
-  # Postgres database
   db:
     image: postgres:17-alpine
-    container_name: listmonk_db
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:5432:5432"                                 # Only bind on the local interface. To connect to Postgres externally, change this to 0.0.0.0
     networks:
       - listmonk
     environment:
       <<: *db-credentials
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U listmonk"]
-      interval: 10s
+      # 使用 TCP 等待正式实例，避免误判初始化期间临时启动的本地实例。
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 2s
       timeout: 5s
-      retries: 6
+      retries: 30
     volumes:
       - type: volume
         source: listmonk-data

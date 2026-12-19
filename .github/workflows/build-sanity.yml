@@ -32,3 +32,19 @@ jobs:
 
       - name: Prepare Dependencies and Build
         run: make dist
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify Docker installation and data persistence
+        run: |
+          docker compose up -d --build --wait
+          docker compose exec -T app ./listmonk --version | grep -q '^listmonk_diy '
+          first_list() {
+            docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SELECT uuid FROM lists ORDER BY id LIMIT 1"'
+          }
+          before=$(first_list)
+          test -n "$before"
+          docker compose up -d --wait --no-deps --force-recreate app
+          test "$(first_list)" = "$before"
