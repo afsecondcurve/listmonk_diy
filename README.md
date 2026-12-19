@@ -8,6 +8,7 @@
 >
 > - Upstream project: **listmonk** — [GitHub](https://github.com/knadh/listmonk) | [Website](https://listmonk.app) | [Live demo](https://demo.listmonk.app), developed and maintained by Kailash Nadh / Zerodha Tech
 > - License: **GNU AGPLv3**, see [LICENSE](LICENSE) for the full text
+> - Modification notice: This repository is a modified version of listmonk, modified from 2026-12 onward. See "Features added on top of upstream" below.
 
 listmonk is a standalone, self-hosted, fast, and high-performance newsletter and mailing list manager, shipped as a single binary and backed by PostgreSQL.
 

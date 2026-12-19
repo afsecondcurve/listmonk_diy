@@ -8,6 +8,7 @@
 >
 > - 上游项目：**listmonk** — [GitHub](https://github.com/knadh/listmonk) ｜ [官网](https://listmonk.app) ｜ [在线演示](https://demo.listmonk.app)，由 Kailash Nadh / Zerodha Tech 开发与维护
 > - 开源协议：**GNU AGPLv3**，完整条款见 [LICENSE](LICENSE)
+> - 修改说明：本仓库自 2026-12 起基于上游 listmonk 修改，主要新增内容见下文「相对上游的新增功能」
 >
 > **Fork notice:** This is an unofficial fork of [listmonk](https://github.com/knadh/listmonk) licensed under AGPLv3. It is not affiliated with or endorsed by the upstream project.
 
