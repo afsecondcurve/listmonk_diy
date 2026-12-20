@@ -462,6 +462,14 @@ func (m *Manager) TemplateFuncs(c *models.Campaign, opts ...models.CampOpt) temp
 		},
 	}
 
+	// 预览不能调用 trackLink 创建记录，或生成可操作的个人链接。
+	if slices.Contains(opts, models.CampPreview) {
+		f["TrackLink"] = func(string, *CampaignMessage) string { return "#" }
+		f["TrackView"] = func(*CampaignMessage) template.HTML { return "" }
+		for _, name := range []string{"UnsubscribeURL", "ManageURL", "OptinURL", "MessageURL"} {
+			f[name] = func(*CampaignMessage, ...string) string { return "#" }
+		}
+	}
 	maps.Copy(f, m.GenericTemplateFuncs(opts...))
 
 	return f

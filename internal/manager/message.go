@@ -103,6 +103,9 @@ func (m *CampaignMessage) render() error {
 	return nil
 }
 
+// From returns the rendered From header.
+func (m *CampaignMessage) From() string { return m.from }
+
 // Subject returns a copy of the message subject
 func (m *CampaignMessage) Subject() string {
 	return m.subject

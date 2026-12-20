@@ -26,7 +26,7 @@ function page(editor = false, campaign = { id: 3, lists: [{ id: 1 }] }, reply = 
     const url = new URL(`../assets/js/${file}.js`, import.meta.url);
     return existsSync(url) ? readFileSync(url, 'utf8').replace(/^import [^;]+;/gm, '').replace(/^export /gm, '') : '';
   };
-  const component = runInNewContext(`${source('campaign-audience')}\n${source(editor ? 'views/campaign' : 'views/campaigns')}\ncomponent`, context);
+  const component = runInNewContext(`${source('campaign-preview')}\n${source('campaign-audience')}\n${source(editor ? 'views/campaign' : 'views/campaigns')}\ncomponent`, context);
   const view = component(campaign, [], reply);
   view.$store = { admin: { draftGuard: { hasChanges: () => false } } };
   return { view, calls, messages, context };

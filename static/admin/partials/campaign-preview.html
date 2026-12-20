@@ -1,16 +1,54 @@
 {{ define "campaign-preview" -}}
-<dialog class="preview-modal" x-ref="previewDialog" @close="onPreviewClose">
+<dialog class="preview-modal" x-ref="previewDialog" data-api="{{ URI "/api/campaigns" }}" @close="onPreviewClose">
 	<div class="dialog-card">
 		<header class="dialog-head hstack justify-between">
 			<div class="preview-heading">
 				<h4 class="dialog-title" x-text="preview.title"></h4>
-				<div class="text-light" x-text="typeof form !== 'undefined' ? form.subject : ''"></div>
 			</div>
 			<div role="group" class="preview-sizes" aria-label="{{ .L.T "globals.buttons.preview" }}">
 				<button type="button" class="small" :class="{ outline: preview.mobile }" :aria-pressed="!preview.mobile" @click="preview.mobile = false">{{ .L.T "campaigns.desktop" }}</button>
 				<button type="button" class="small" :class="{ outline: !preview.mobile }" :aria-pressed="!!preview.mobile" @click="preview.mobile = true">{{ .L.T "campaigns.mobile" }}</button>
 			</div>
 		</header>
+		<section class="preview-tools vstack gap-2" x-show="!preview.archive">
+			<div class="hstack gap-2">
+				<label for="preview-mode">{{ .L.T "personalPreview.mode" }}</label>
+				<select id="preview-mode" x-model="preview.mode" @change="$nextTick(() => refreshPreview())">
+					<option value="sample">{{ .L.T "personalPreview.sample" }}</option>
+					{{ if and .Data.CanSeeSubscriptions (.Data.Can "subscribers:get" "subscribers:get_all") }}<option value="subscriber">{{ .L.T "personalPreview.subscriber" }}</option>{{ end }}
+					<option value="custom">{{ .L.T "personalPreview.custom" }}</option>
+				</select>
+				<div class="preview-picker" x-show="preview.mode === 'subscriber'">
+					<input type="search" placeholder="{{ .L.T "personalPreview.find" }}" aria-label="{{ .L.T "personalPreview.find" }}" maxlength="128" x-model="preview.search" @input.debounce.300ms="refreshPreview" />
+					<button type="button" class="outline" title="{{ .L.T "personalPreview.before" }}" aria-label="{{ .L.T "personalPreview.before" }}" :disabled="preview.loading || (preview.index < 1 && preview.cursors.length === 1)" @click="stepPreview(-1)">{{ Icon "chevron-left" }}</button>
+					<select aria-label="{{ .L.T "personalPreview.choose" }}" x-model.number="preview.index" @change="$nextTick(() => renderPreview())" :disabled="!preview.results.length">
+						<template x-for="(contact, idx) in preview.results" :key="contact.id">
+							<option :value="idx" x-text="contact.name + ' · ' + contact.email" :selected="preview.index === idx"></option>
+						</template>
+					</select>
+					<button type="button" class="outline" title="{{ .L.T "personalPreview.after" }}" aria-label="{{ .L.T "personalPreview.after" }}" :disabled="preview.loading || (!preview.more && preview.index >= preview.results.length - 1)" @click="stepPreview(1)">{{ Icon "chevron-right" }}</button>
+				</div>
+			</div>
+			<div class="hstack gap-2" x-show="preview.mode === 'subscriber' && previewContact()">
+				<small>{{ .L.T "personalPreview.status" }} · <strong x-text="previewStatus(previewContact()?.status)"></strong></small>
+				<template x-for="l in previewContact()?.lists || []" :key="l.id">
+					<span class="badge outline" x-text="l.name + ' · ' + previewStatus(l.subscription_status)"></span>
+				</template>
+			</div>
+			<form class="preview-inputs" x-show="preview.mode === 'custom'" @submit.prevent="renderPreview">
+				<label data-field>{{ .L.T "globals.fields.name" }}<input maxlength="200" x-model="preview.custom.name" /></label>
+				<label data-field>{{ .L.T "globals.fields.email" }}<input type="email" required x-model="preview.custom.email" /></label>
+				<label data-field>{{ .L.T "personalPreview.json" }}<textarea rows="2" maxlength="16384" x-model="preview.custom.attribs"></textarea></label>
+				<button type="submit">{{ .L.T "personalPreview.render" }}</button>
+			</form>
+			<small class="text-light" x-show="preview.mode !== 'sample'">{{ .L.T "personalPreview.safe" }}</small>
+			<div class="hstack gap-3" x-show="preview.subject || preview.from">
+				<span>{{ .L.T "globals.fields.subject" }} · <strong x-text="preview.subject"></strong></span>
+				<small>{{ .L.T "globals.fields.fromAddress" }} · <span x-text="preview.from"></span></small>
+			</div>
+			<div role="status" x-show="preview.loading">{{ .L.T "personalPreview.loading" }}</div>
+			<div role="alert" x-show="preview.error" x-text="preview.error"></div>
+		</section>
 		<section class="dialog-body preview" :class="{ 'mobile-preview': preview.mobile }" :aria-busy="preview.loading">
 			<form method="post" x-ref="previewForm" :action="preview.url" target="campaign-preview-frame">
 				<input type="hidden" name="template_id" :value="preview.templateID" />
@@ -18,7 +56,7 @@
 				<input type="hidden" name="archive_meta" :value="preview.archiveMeta" />
 				<input type="hidden" name="body" :value="preview.body" />
 			</form>
-			<iframe id="iframe" name="campaign-preview-frame" x-ref="previewFrame" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" title="{{ .L.T "globals.buttons.preview" }}" @load="preview.loading = false"></iframe>
+			<iframe id="iframe" name="campaign-preview-frame" x-ref="previewFrame" sandbox="" referrerpolicy="no-referrer" title="{{ .L.T "globals.buttons.preview" }}" @load="if (preview.archive) preview.loading = false"></iframe>
 		</section>
 		<footer class="dialog-foot">
 			<button type="button" class="outline" autofocus @click="$refs.previewDialog.close()">{{ .L.T "globals.buttons.close" }}</button>

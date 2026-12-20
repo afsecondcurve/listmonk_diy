@@ -1,3 +1,4 @@
+import { campaignPreview } from '../campaign-preview.js';
 import Alpine from 'alpinejs';
 import {
   api,
@@ -10,9 +11,7 @@ import { getAudience, confirmAudience, splitReplyHeaders, isEmailMessenger } fro
 function component() {
   return {
     // Preview dialog state (bound in the reusable campaign-preview partial).
-    preview: {
-      title: '', url: '', loading: true, templateID: null, contentType: '', archiveMeta: '', body: '',
-    },
+    ...campaignPreview(),
 
     // Running-campaign stats polling.
     _pollID: null,
@@ -30,20 +29,6 @@ function component() {
 
     // ===============
     // Row actions.
-    onPreview(id, name) {
-      this.preview.title = name;
-      this.preview.loading = true;
-      this.$refs.previewDialog.showModal();
-
-      // Direct GET-preview of the saved campaign body.
-      this.$refs.previewFrame.src = `${urls.api}/campaigns/${id}/preview`;
-    },
-
-    onPreviewClose() {
-      this.$refs.previewFrame.removeAttribute('src');
-      this.preview.loading = true;
-    },
-
     changingStatus: false,
     async onChangeStatus(id, name, status, firstSend = false) {
       if (this.changingStatus) return;

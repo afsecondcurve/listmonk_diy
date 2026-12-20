@@ -424,14 +424,32 @@ func (a *App) PreviewCampaign(c *echo.Context) error {
 		return err
 	}
 
-	// There's a body in the request to preview instead of the body in the DB.
 	if isPost {
-		camp.ContentType = contentType
-		camp.Body = c.FormValue("body")
-
-		// For visual campaigns, template body from the DB shouldn't be used.
-		if contentType == models.CampaignContentTypeVisual {
+		params, err := c.FormValues()
+		if err != nil {
+			return err
+		}
+		if params.Has("body") {
+			camp.Body = c.FormValue("body")
+		}
+		if contentType != "" {
+			camp.ContentType = contentType
+		}
+		if camp.ContentType == models.CampaignContentTypeVisual {
 			camp.TemplateBody = ""
+		}
+		if params.Has("subject") {
+			camp.Subject = c.FormValue("subject")
+		}
+		if params.Has("from_email") {
+			camp.FromEmail = c.FormValue("from_email")
+		}
+		if params.Has("preview_mode") || params.Has("subscriber_id") {
+			u := auth.GetUser(c)
+			if tplID > 0 && tplID != camp.TemplateID.Int && !u.HasPerm(auth.PermTemplatesGet) {
+				return auth.ErrPermDenied
+			}
+			return a.personalPreview(c, &camp)
 		}
 	}
 

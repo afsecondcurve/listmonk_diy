@@ -2661,3 +2661,33 @@ body.admin-public {
 }
 
 .contact-export { width: min(29rem, 94vw); }
+
+.preview-tools {
+    padding: var(--space-3) var(--space-4);
+    border-bottom: 1px solid var(--border);
+    overflow-wrap: anywhere;
+    .hstack { flex-wrap: wrap; }
+    label { margin: 0; }
+    #preview-mode { width: auto; }
+    .preview-picker, .preview-inputs {
+        display: grid;
+        flex: 1 1 26rem;
+        min-width: 0;
+        grid-template-columns: minmax(9rem, 1fr) auto minmax(10rem, 1.5fr) auto;
+        gap: var(--space-2);
+        align-items: center;
+        > * { min-width: 0; }
+    }
+    .preview-inputs {
+        flex: none;
+        grid-template-columns: 1fr 1.35fr 2fr auto;
+        align-items: end;
+        textarea { font-family: monospace; }
+    }
+    @media (max-width: 740px) {
+        .preview-picker { grid-template-columns: auto minmax(0, 1fr) auto; }
+        .preview-picker input { grid-column: 1 / -1; }
+        .preview-inputs { grid-template-columns: 1fr; }
+    }
+}
+.preview-modal:has(.preview-tools) #iframe { min-height: 54vh; }

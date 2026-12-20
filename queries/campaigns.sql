@@ -634,3 +634,28 @@ SELECT c.id AS campaign_id, c.name AS campaign, c.subject AS campaign_subject,
     FROM events e JOIN campaigns c ON c.id = e.campaign_id
     ORDER BY e.created_at DESC, e.type, e.id DESC
     OFFSET $5 LIMIT $6;
+
+-- name: preview-subscribers
+-- 搜索和单条渲染共用交集。只允许已保存的任务名单，编辑中移除的名单也应排除。
+WITH targets AS (
+    SELECT cl.list_id FROM campaign_lists cl
+    WHERE cl.campaign_id=$1 AND cl.list_id IS NOT NULL
+      AND ($2::boolean OR cl.list_id=ANY($3::int[]))
+      AND ($4::int[] IS NULL OR cl.list_id=ANY($4))
+), candidates AS (
+    SELECT s.id, s.name, s.email, s.status,
+           CASE WHEN $5::int>0 THEN s.attribs ELSE '{}'::jsonb END AS attribs
+    FROM subscribers s
+    WHERE ($5=0 OR s.id=$5) AND s.id>$6
+      AND ($7='' OR s.name ~* ('***=' || $7) OR s.email ~* ('***=' || $7))
+      AND EXISTS (SELECT 1 FROM subscriber_lists sl JOIN targets t ON t.list_id=sl.list_id WHERE sl.subscriber_id=s.id)
+    ORDER BY s.id LIMIT 11
+)
+SELECT s.*, (
+    SELECT json_agg(json_build_object('id', l.id, 'name', l.name, 'type', l.type, 'optin', l.optin,
+        'subscription_status', sl.status, 'subscription_created_at', sl.created_at, 'subscription_updated_at', sl.updated_at)
+        ORDER BY sl.created_at,sl.list_id)
+    FROM subscriber_lists sl JOIN lists l ON l.id=sl.list_id JOIN targets t ON t.list_id=l.id
+    WHERE sl.subscriber_id=s.id
+) AS lists
+FROM candidates s ORDER BY s.id;

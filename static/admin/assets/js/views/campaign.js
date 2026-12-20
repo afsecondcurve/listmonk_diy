@@ -1,3 +1,4 @@
+import { campaignPreview } from '../campaign-preview.js';
 import Alpine from 'alpinejs';
 import { convert, htmlToText } from '../content.js';
 import {
@@ -61,9 +62,7 @@ function component(camp, sel, reply = {}) {
     visualTemplateId: null,
     _mediaTarget: null,
 
-    preview: {
-      title: c.name || '', url: '', loading: true, templateID: null, contentType: '', archiveMeta: '', body: '',
-    },
+    ...campaignPreview(),
 
     form: {
       id: c.id || null,
@@ -575,36 +574,6 @@ function component(camp, sel, reply = {}) {
     },
 
     // ===============
-    // Preview via the reusable campaign-preview dialog.
-    onPreviewContent() {
-      this.preview.title = this.form.name;
-      this.preview.loading = true;
-      this.preview.url = `${urls.api}/campaigns/${this.form.id}/preview`;
-      this.preview.templateID = this.form.template_id || '';
-      this.preview.contentType = this.form.content_type;
-      this.preview.archiveMeta = '';
-      this.preview.body = this.form.body || '';
-      this.$refs.previewDialog.showModal();
-      this.$nextTick(() => this.$refs.previewForm.submit());
-    },
-
-    onPreviewArchive() {
-      this.preview.title = this.form.name;
-      this.preview.loading = true;
-      this.preview.url = `${urls.api}/campaigns/${this.form.id}/preview/archive`;
-      this.preview.templateID = this.form.archive_template_id || '';
-      this.preview.contentType = this.form.content_type;
-      this.preview.archiveMeta = this.form.archiveMetaStr;
-      this.preview.body = '';
-      this.$refs.previewDialog.showModal();
-      this.$nextTick(() => this.$refs.previewForm.submit());
-    },
-
-    onPreviewClose() {
-      this.$refs.previewFrame.removeAttribute('src');
-      this.preview.loading = true;
-    },
-
     // ===============
     // Media picker.
     _openMedia(target) {
