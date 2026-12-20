@@ -377,6 +377,28 @@ paths:
                   data:
                     type: boolean
 
+  /subscribers/export:
+    get:
+      operationId: exportSubscribersCSV
+      tags: [Subscribers]
+      description: Stream contacts or visible subscription rows. Repeated list_id and id filters are supported. Empty IDs select all matching contacts.
+      parameters:
+        - {in: query, name: format, schema: {type: string, enum: [basic, subscriptions], default: basic}}
+        - {in: query, name: include_tags, description: Requires a human user with global contact read access. Tags are a JSON array., schema: {type: boolean, default: false}}
+        - {in: query, name: list_id, schema: {type: array, items: {type: integer}}}
+        - {in: query, name: id, schema: {type: array, items: {type: integer}}}
+        - {in: query, name: status, schema: {type: string}}
+        - {in: query, name: subscription_status, schema: {type: string}}
+        - {in: query, name: search, schema: {type: string}}
+        - {in: query, name: query, description: Requires SQL query permission., schema: {type: string}}
+      responses:
+        "200":
+          description: CSV with optional list_id, list_name, subscription_status, subscription_created_at, subscription_updated_at and tags columns
+          content:
+            text/csv:
+              schema: {type: string}
+        "403": {description: Access denied}
+
   "/subscribers/{id}":
     get:
       description: handles the retrieval of a single subscriber by ID.
@@ -1417,6 +1439,26 @@ paths:
                     items:
                       $ref: "#/components/schemas/CampaignAnalyticsCount"
 
+  "/campaigns/{id}/preview/subscribers":
+    post:
+      operationId: findCampaignPreviewSubscribers
+      tags: [Campaigns]
+      description: Search only contacts on authorized saved campaign lists. Requires campaign and subscriber read access.
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: integer}}
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                search: {type: string}
+                list_ids: {type: string, description: JSON array of list IDs to narrow the saved scope}
+                after: {type: integer, description: Last returned subscriber ID}
+      responses:
+        "200": {description: Up to ten contacts in data.results and a data.more flag}
+        "403": {description: Access denied}
+
   "/campaigns/{id}/preview":
     get:
       description: renders the HTML preview of a campaign body
@@ -1459,6 +1501,14 @@ paths:
             schema:
               type: object
               properties:
+                preview_mode: {type: string, enum: [sample, subscriber, custom], description: Return the rendered subject and sender and body in JSON when supplied.}
+                subscriber_id: {type: integer, description: Required for subscriber mode}
+                list_ids: {type: string, description: JSON array of list IDs to narrow the saved scope}
+                email: {type: string, description: Custom test email}
+                name: {type: string, description: Custom test name}
+                attribs: {type: string, description: Custom test attributes as a JSON object}
+                subject: {type: string}
+                from_email: {type: string}
                 template_id:
                   description: template id
                   type: integer
@@ -1470,8 +1520,18 @@ paths:
                   type: string
       responses:
         "200":
-          description: HTML Preview of requested campaign
+          description: Rendered campaign preview. Omit preview_mode for the original HTML response.
           content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      subject: {type: string}
+                      from: {type: string}
+                      body: {type: string}
             text/html:
               schema:
                 type: string
@@ -1863,6 +1923,7 @@ paths:
           description: The id value of the template you want to delete.
           schema:
             type: integer
+        - {in: query, name: version, schema: {type: integer}, description: Only delete if the current version matches. Deletion removes all versions.}
       responses:
         "200":
           description: response
@@ -1873,6 +1934,60 @@ paths:
                 properties:
                   data:
                     type: boolean
+
+  "/templates/{id}/versions":
+    get:
+      operationId: listTemplateVersions
+      tags: [Templates]
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: integer}}
+        - {in: query, name: before, schema: {type: integer}, description: Exclusive version cursor}
+      responses:
+        "200": {description: Metadata for up to 20 versions in data.results. Includes data.more and first-page impact for visible campaigns.}
+
+  "/templates/{id}/versions/{version}":
+    get:
+      operationId: getTemplateVersion
+      tags: [Templates]
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: integer}}
+        - {in: path, name: version, required: true, schema: {type: integer}}
+      responses:
+        "200": {description: Saved template fields including body and body_source in data}
+        "404": {description: Version not found}
+
+  "/templates/{id}/versions/{version}/preview":
+    get:
+      operationId: previewTemplateVersion
+      tags: [Templates]
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: integer}}
+        - {in: path, name: version, required: true, schema: {type: integer}}
+      responses:
+        "200": {description: HTML preview with sample data}
+
+  "/templates/{id}/versions/{version}/restore":
+    post:
+      operationId: restoreTemplateVersion
+      description: Restore a previous snapshot as a new version. Requires both template read and manage permissions.
+      tags: [Templates]
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: integer}}
+        - {in: path, name: version, required: true, schema: {type: integer}, description: Source version}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, confirmed]
+              properties:
+                version: {type: integer, description: Expected current version}
+                confirmed: {type: boolean, enum: [true]}
+                note: {type: string, maxLength: 240}
+      responses:
+        "200": {description: Updated template in data}
+        "409": {description: Version conflict}
 
   /templates/preview:
     post:
@@ -3052,6 +3167,7 @@ components:
     Template:
       type: object
       properties:
+        version: {type: integer, minimum: 1, description: Current version. A stale version on update returns HTTP 409.}
         id:
           type: integer
         created_at:
@@ -3078,6 +3194,7 @@ components:
         - type
         - body
       properties:
+        note: {type: string, maxLength: 240}
         name:
           type: string
           description: Name of the template
@@ -3098,6 +3215,8 @@ components:
     UpdateTemplate:
       type: object
       properties:
+        version: {type: integer, minimum: 1, description: Current version. A stale version on update returns HTTP 409.}
+        note: {type: string, maxLength: 240}
         name:
           type: string
           description: Name of the template

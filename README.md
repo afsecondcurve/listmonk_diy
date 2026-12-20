@@ -22,12 +22,15 @@ While keeping listmonk's upstream architecture and features, this fork adds and 
 
 ### 1. Admin UI and localization
 
+- The visual editor follows the admin language for controls, block settings and JSON import messages.
 - **Simplified Chinese admin UI**: The admin panel defaults to Simplified Chinese on first visit, with a "简体中文 / English" switcher in the top-right corner.
 - **Browser-local language preference**: Stored in the `lm_admin_lang` cookie per browser. It only affects the current admin's UI and does not change the global site language (`app.lang`), public subscription pages, external forms, or email content.
 - New admin strings are maintained in both Simplified Chinese and English. See [后台国际化与验收](docs/agents/后台国际化与验收.md) (Chinese) for acceptance criteria.
 
 ### 2. Campaign editing and delivery tracking
 
+- Preview unsaved campaigns with sample data, custom attributes or a contact from an authorized campaign list. No email is sent.
+- Compare template versions, save a copy or restore a snapshot as a new version. The editor checks for concurrent changes.
 - **Audience estimate**: The campaign editor shows an estimated recipient count deduplicated by subscriber, counting only subscribers eligible for first claim (this is not the final delivered count).
 - **Send confirmation and draft protection**: Sending requires confirmation; leaving a page with unsaved changes prompts a warning, and in-app navigation can be cancelled to keep the draft.
 - **Per-recipient delivery records**: The subscriber list is frozen when a campaign first starts. Delivery status is recorded per campaign and subscriber; after pause/resume or process restarts, only pending records are resumed, avoiding duplicate sends from a stale cursor. Deliveries with an unknown result are left for manual verification.
@@ -36,6 +39,7 @@ While keeping listmonk's upstream architecture and features, this fork adds and 
 
 ### 3. Subscriber management and data import
 
+- Export one row per list subscription with optional contact tags, or keep the original seven-column CSV.
 - **Excel import**: Download an `.xlsx` template, then run preflight, preview, and commit with normalized-email deduplication and list permission checks. There is no business row limit (only file-size, decompressed-size, and Excel's 1,048,576-row format limits).
 - **Import history**: Records import batches, filenames, and result summaries for traceability (source files are not stored).
 - **Subscriber tags and dynamic segments**: Maintain tags on subscribers and save personal dynamic segments based on tags, attributes, keywords, and subscription status.
@@ -88,7 +92,7 @@ Open the [admin login page](http://127.0.0.1:9000/admin/login) to create the fir
 
 - Keep `.env` private and reuse it for updates. The app binds to `127.0.0.1:9000`. To change the port, set `LISTMONK_BIND=127.0.0.1:9090` in `.env`.
 - PostgreSQL is accessible on the Compose network and stores data in the `listmonk-data` volume. Uploads live in `./uploads`. The app waits for the database, checks whether installation is needed, and applies pending migrations.
-- Check `docker compose ps` and `docker compose logs --tail=100 app db` if startup fails. To pin a release, set `LISTMONK_IMAGE=ghcr.io/afsecondcurve/listmonk_diy:v7.0.0` in `.env`. Remove the override to follow `latest` again.
+- Check `docker compose ps` and `docker compose logs --tail=100 app db` if startup fails. To pin a release, set `LISTMONK_IMAGE=ghcr.io/afsecondcurve/listmonk_diy:v7.1.0` in `.env`. Remove the override to follow `latest` again.
 
 #### Update to the latest version of this fork
 
