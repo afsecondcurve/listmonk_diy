@@ -12,6 +12,12 @@
 
 listmonk is a standalone, self-hosted, fast, and high-performance newsletter and mailing list manager, shipped as a single binary and backed by PostgreSQL.
 
+## Two Lists, One Invite
+
+In this 60-second demo, a pottery studio uses listmonk DIY to avoid duplicate invitations across two mailing lists, preview a personalized email on mobile, and track replies. The video includes English narration and captions.
+
+https://github.com/user-attachments/assets/8481498e-9f8f-4972-b868-102f734813c4
+
 [![listmonk-dashboard](https://github.com/user-attachments/assets/689b5fbb-dd25-4956-a36f-e3226a65f9c4)](https://listmonk.app)
 
 Visit [listmonk.app](https://listmonk.app) for more info. Check out the [**live demo**](https://demo.listmonk.app). Website, demo, and upstream documentation links throughout this README refer to the upstream project.
