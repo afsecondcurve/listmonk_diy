@@ -610,6 +610,7 @@
     "globals.terms.bounces": "Bounces",
     "globals.terms.campaign": "Campaign | Campaigns",
     "globals.terms.campaigns": "Campaigns",
+    "globals.terms.browserLanguage": "Browser default",
     "globals.terms.cancelled": "Cancelled",
     "globals.terms.clicks": "Clicks",
     "globals.terms.code": "Code",

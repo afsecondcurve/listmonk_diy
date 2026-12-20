@@ -25,8 +25,8 @@ Visit [listmonk.app](https://listmonk.app) for more info. Check out the [**live 
 ### 1. 后台界面与国际化
 
 - 可视化邮件编辑器的工具栏、组件属性和 JSON 导入提示跟随后台语言切换。
-- **后台简体中文界面**：管理后台首次访问默认简体中文，右上角可切换「简体中文 / English」。
-- **语言偏好本地隔离**：通过 Cookie `lm_admin_lang` 按浏览器保存，只影响当前管理员的后台界面，不修改全局站点语言 `app.lang`，也不影响公开订阅页、对外表单和邮件内容。
+- 后台和登录页按浏览器的语言偏好选择简体中文或英文。中文地区语言均显示简体中文，未匹配到支持的语种时使用英文。
+- 在右上角手动选择简体中文或 English 可固定当前浏览器的后台语言。选择「跟随浏览器」即可恢复自动匹配。公开页面、订阅表单和邮件仍使用原站点语言。
 - 新增后台文案同步维护简体中文和英文；验收标准见[后台国际化与验收](docs/agents/后台国际化与验收.md)。
 
 ### 2. 邮件任务与编辑体验
@@ -94,7 +94,7 @@ docker compose up -d --wait
 
 - 请妥善保管 `.env`，升级时沿用原文件。应用默认只监听宿主机 `127.0.0.1:9000`，可通过 `.env` 中的 `LISTMONK_BIND=127.0.0.1:9090` 修改端口。
 - PostgreSQL 仅在 Compose 网络内开放，数据保存在 `listmonk-data` 卷，上传文件保存在 `./uploads`。应用等待数据库就绪后检查是否需要初始化，并执行待处理的迁移。
-- 启动失败时运行 `docker compose ps` 和 `docker compose logs --tail=100 app db`。如需固定版本，在 `.env` 中设置 `LISTMONK_IMAGE=ghcr.io/afsecondcurve/listmonk_diy:v7.1.0`。删除该项即可恢复跟随 `latest`。
+- 启动失败时运行 `docker compose ps` 和 `docker compose logs --tail=100 app db`。如需固定版本，在 `.env` 中设置 `LISTMONK_IMAGE=ghcr.io/afsecondcurve/listmonk_diy:v7.1.1`。删除该项即可恢复跟随 `latest`。
 
 #### 更新到本仓库最新版
 

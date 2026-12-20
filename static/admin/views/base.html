@@ -58,9 +58,10 @@
 					<a href="{{ URI "/admin" }}"><img src="{{ URI "/admin/static/favicon.png" }}?v={{ .AssetVersion }}" alt="listmonk" /></a>
 				</div>
 				<select class="admin-language small" aria-label="{{ .L.T "globals.fields.language" }}"
-					data-cookie-path="{{ URI "/admin" }}" @change="setLanguage($el)">
-					<option lang="zh-CN" value="zh-CN"{{ if eq .Lang "zh-CN" }} selected{{ end }}>简体中文</option>
-					<option lang="en" value="en"{{ if eq .Lang "en" }} selected{{ end }}>English</option>
+					data-cookie-path="{{ URI "/admin" }}" data-preference="{{ if .AutoLanguage }}auto{{ else }}{{ .Lang }}{{ end }}" @change="setLanguage($el)">
+					<option value="auto"{{ if .AutoLanguage }} selected{{ end }}>{{ .L.T "globals.terms.browserLanguage" }}</option>
+					<option lang="zh-CN" value="zh-CN"{{ if and (not .AutoLanguage) (eq .Lang "zh-CN") }} selected{{ end }}>简体中文</option>
+					<option lang="en" value="en"{{ if and (not .AutoLanguage) (eq .Lang "en") }} selected{{ end }}>English</option>
 				</select>
 				{{ with .Data.Profile }}
 					<ot-dropdown>

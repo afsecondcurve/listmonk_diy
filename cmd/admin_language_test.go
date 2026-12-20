@@ -31,9 +31,10 @@ func TestAdminLanguage(t *testing.T) {
 	public := pubTplRenderer{templates: template.Must(template.New("public").Parse(`{{.L.T "globals.terms.dashboard"}}{{define "admin-login"}}{{.L.T "globals.terms.dashboard"}}{{end}}`))}
 	renderer := adminTplRenderer{templates: template.Must(template.New("page").Parse(`{{.Lang}}|{{.ConfigJS.Lang}}|{{.L.T "globals.terms.dashboard"}}|<script>{{.I18nJS}}</script>|{{.SiteL.T "globals.buttons.subscribe"}}`))}
 	e := echo.New()
-	check := func(cookie, lang, dashboard string) {
+	check := func(cookie, accept, lang, dashboard string) {
 		t.Helper()
 		req := httptest.NewRequest("GET", "/admin", nil)
+		req.Header.Set("Accept-Language", accept)
 		if cookie != "" {
 			req.AddCookie(&http.Cookie{Name: "lm_admin_lang", Value: cookie})
 		}
@@ -45,7 +46,7 @@ func TestAdminLanguage(t *testing.T) {
 		}
 		want := lang + "|" + lang + "|" + dashboard + `|<script>{"globals.terms.dashboard":"` + dashboard + `"}</script>|Subscribe`
 		if out.String() != want {
-			t.Errorf("cookie %q: got %s, want %s", cookie, out.String(), want)
+			t.Errorf("cookie %q, browser %q: got %s, want %s", cookie, accept, out.String(), want)
 		}
 		if app.i18n.T("globals.terms.dashboard") != "Dashboard" || app.cfg.Lang != "en" {
 			t.Fatal("global locale changed")
@@ -60,10 +61,19 @@ func TestAdminLanguage(t *testing.T) {
 			}
 		}
 	}
-	check("", "zh-CN", "数据概览")
-	check("en", "en", "Dashboard")
-	check("fr", "zh-CN", "数据概览")
-	check("zh-CN", "zh-CN", "数据概览")
+	check("", "en-US,en;q=0.9,zh;q=0.8", "en", "Dashboard")
+	check("", "zh-CN,zh;q=0.9,en-US;q=0.8", "zh-CN", "数据概览")
+	check("", "zh-Hant-TW,en;q=0.5", "zh-CN", "数据概览")
+	check("", "fr,zh-Hans;q=0.8,en;q=0.4", "zh-CN", "数据概览")
+	check("", "zh;q=0.3,en-GB;q=0.9", "en", "Dashboard")
+	check("", "zh;q=0,fr", "en", "Dashboard")
+	check("", "fr-FR,ja", "en", "Dashboard")
+	check("", "", "en", "Dashboard")
+	check("", "zh;q=oops", "en", "Dashboard")
+	check("en", "zh-CN", "en", "Dashboard")
+	check("zh-CN", "en", "zh-CN", "数据概览")
+	check("fr", "en-US", "en", "Dashboard")
+	check("bad", "zh", "zh-CN", "数据概览")
 	c := e.NewContext(httptest.NewRequest("POST", "/admin/login", nil), httptest.NewRecorder())
 	for field, validate := range map[string]func(*echo.Context) error{"username": app.doLogin, "email": app.doFirstTimeSetup} {
 		want := app.adminLanguage(c).L.Ts("globals.messages.invalidFields", "name", "{globals.fields."+field+"}")
@@ -76,5 +86,5 @@ func TestAdminLanguage(t *testing.T) {
 		t.Fatal(err)
 	}
 	app.initAdminLanguages()
-	check("zh-CN", "en", "Dashboard")
+	check("zh-CN", "zh-CN", "en", "Dashboard")
 }

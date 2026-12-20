@@ -10,6 +10,7 @@ import (
 	"github.com/knadh/listmonk/internal/captcha"
 	"github.com/knadh/listmonk/internal/i18n"
 	"github.com/labstack/echo/v5"
+	"golang.org/x/text/language"
 	null "gopkg.in/volatiletech/null.v6"
 )
 
@@ -99,9 +100,10 @@ func (a *App) makeServerConfig() (serverConfig, error) {
 }
 
 type adminLocale struct {
-	code string
-	L    *i18n.I18n
-	js   json.RawMessage
+	automatic bool
+	code      string
+	L         *i18n.I18n
+	js        json.RawMessage
 }
 
 func (a *App) initAdminLanguages() {
@@ -117,13 +119,30 @@ func (a *App) initAdminLanguages() {
 }
 
 func (a *App) adminLanguage(c *echo.Context) adminLocale {
-	if cookie, err := c.Cookie("lm_admin_lang"); err == nil && cookie.Value == "en" {
-		return a.adminLanguages["en"]
+	// 仅手动选择写入 Cookie。自动模式每次按浏览器偏好匹配，不修改全局站点语言。
+	if cookie, err := c.Cookie("lm_admin_lang"); err == nil {
+		if locale, ok := a.adminLanguages[cookie.Value]; ok {
+			return locale
+		}
 	}
-	if zh, ok := a.adminLanguages["zh-CN"]; ok {
-		return zh
+	locale := a.adminLanguages["en"]
+	// 按权重和原始顺序选择首个可用语言，忽略权重为零的项。
+	tags, _, err := language.ParseAcceptLanguage(c.Request().Header.Get("Accept-Language"))
+	if err == nil {
+		for _, tag := range tags {
+			base, _, _ := tag.Raw()
+			code := base.String()
+			if code == "zh" {
+				code = "zh-CN"
+			}
+			if match, ok := a.adminLanguages[code]; ok {
+				locale = match
+				break
+			}
+		}
 	}
-	return a.adminLanguages["en"]
+	locale.automatic = true
+	return locale
 }
 
 func (a *App) makeAdminJSI18n(l *i18n.I18n) json.RawMessage {

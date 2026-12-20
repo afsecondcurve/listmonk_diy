@@ -148,3 +148,27 @@ test('预览、试发地址、可视化编辑器按原始数据重绘均不误�
   view.destroy();
   assert.equal(blocked(), false);
 });
+
+test('跟随浏览器可以固定当前语种，取消时保留原选择，切回自动会清除子路径 Cookie', () => {
+  const { app, view, window, document } = page();
+  const select = { value: 'zh-CN', dataset: { cookiePath: '/mail/admin', preference: 'auto' } };
+  let reloads = 0;
+  window.location.reload = () => reloads++;
+  view.form.name = 'unsaved';
+  window.confirm = () => false;
+  app.setLanguage(select);
+  assert.equal(select.value, 'auto');
+  assert.equal(document.cookie, undefined);
+  assert.equal(reloads, 0);
+
+  window.confirm = () => true;
+  select.value = 'zh-CN';
+  app.setLanguage(select);
+  assert.equal(document.cookie, 'lm_admin_lang=zh-CN; Path=/mail/admin; Max-Age=31536000; SameSite=Lax');
+  select.dataset.preference = 'zh-CN';
+  select.value = 'auto';
+  app.setLanguage(select);
+  assert.equal(document.cookie, 'lm_admin_lang=; Path=/mail/admin; Max-Age=0; SameSite=Lax');
+  assert.equal(reloads, 2);
+  assert.equal(view.form.name, 'unsaved');
+});

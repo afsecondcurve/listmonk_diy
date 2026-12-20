@@ -51,6 +51,16 @@ func TestAdminLanguageSelector(t *testing.T) {
 				if strings.Count(bar, " selected") != 1 {
 					t.Error("expected exactly one selected language")
 				}
+				out.Reset()
+				if err := views.ExecuteTemplate(&out, name, adminTplData{Data: adminView{}, Lang: lang, L: l, AutoLanguage: true}); err != nil {
+					t.Fatal(err)
+				}
+				auto := out.String()
+				if !strings.Contains(auto, `data-preference="auto"`) ||
+					!strings.Contains(auto, `value="auto" selected>`+l.T("globals.terms.browserLanguage")+`</option>`) ||
+					strings.Count(auto, " selected") != 1 {
+					t.Error("browser preference is not selected")
+				}
 			})
 		}
 	}

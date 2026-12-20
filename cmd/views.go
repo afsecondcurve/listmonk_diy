@@ -83,6 +83,7 @@ func (a *App) renderAdminMessage(c *echo.Context, status int, title, description
 // error messages into HTML renders.
 func (a *App) adminPage(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c *echo.Context) error {
+		c.Response().Header().Add("Vary", "Accept-Language, Cookie")
 		if err := next(c); err != nil {
 			return a.renderAdminError(c, err)
 		}

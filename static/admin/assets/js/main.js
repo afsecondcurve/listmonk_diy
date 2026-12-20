@@ -38,17 +38,19 @@ function setupAlpine() {
 
     setLanguage(select) {
       const lang = select.value;
-      if (lang === document.documentElement.lang) {
+      const previous = select.dataset.preference || document.documentElement.lang;
+      if (lang === previous) {
         return;
       }
 
-      select.value = document.documentElement.lang;
+      select.value = previous;
       const guard = this.$store.admin.draftGuard;
       const hasEdits = guard ? guard.hasChanges() : this.hasEdits;
       if (hasEdits && !window.confirm(i18n.t('globals.messages.confirmLanguage'))) {
         return;
       }
-      document.cookie = `lm_admin_lang=${encodeURIComponent(lang)}; Path=${select.dataset.cookiePath}; Max-Age=31536000; SameSite=Lax`;
+      const auto = lang === 'auto';
+      document.cookie = `lm_admin_lang=${auto ? '' : encodeURIComponent(lang)}; Path=${select.dataset.cookiePath}; Max-Age=${auto ? 0 : 31536000}; SameSite=Lax`;
 
       // 语言切换已单独确认，本次刷新不再触发浏览器的离开提示。
       if (guard && hasEdits) {

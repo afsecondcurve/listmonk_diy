@@ -23,8 +23,8 @@ While keeping listmonk's upstream architecture and features, this fork adds and 
 ### 1. Admin UI and localization
 
 - The visual editor follows the admin language for controls, block settings and JSON import messages.
-- **Simplified Chinese admin UI**: The admin panel defaults to Simplified Chinese on first visit, with a "简体中文 / English" switcher in the top-right corner.
-- **Browser-local language preference**: Stored in the `lm_admin_lang` cookie per browser. It only affects the current admin's UI and does not change the global site language (`app.lang`), public subscription pages, external forms, or email content.
+- The admin interface and login page follow your browser’s preferred languages. Chinese locales use Simplified Chinese. Other languages fall back to English if there is no supported match.
+- Choose Simplified Chinese or English in the top-right menu to override the browser preference. Select **Browser default** to clear the override. Public pages, signup forms and emails retain the site language.
 - New admin strings are maintained in both Simplified Chinese and English. See [后台国际化与验收](docs/agents/后台国际化与验收.md) (Chinese) for acceptance criteria.
 
 ### 2. Campaign editing and delivery tracking
@@ -92,7 +92,7 @@ Open the [admin login page](http://127.0.0.1:9000/admin/login) to create the fir
 
 - Keep `.env` private and reuse it for updates. The app binds to `127.0.0.1:9000`. To change the port, set `LISTMONK_BIND=127.0.0.1:9090` in `.env`.
 - PostgreSQL is accessible on the Compose network and stores data in the `listmonk-data` volume. Uploads live in `./uploads`. The app waits for the database, checks whether installation is needed, and applies pending migrations.
-- Check `docker compose ps` and `docker compose logs --tail=100 app db` if startup fails. To pin a release, set `LISTMONK_IMAGE=ghcr.io/afsecondcurve/listmonk_diy:v7.1.0` in `.env`. Remove the override to follow `latest` again.
+- Check `docker compose ps` and `docker compose logs --tail=100 app db` if startup fails. To pin a release, set `LISTMONK_IMAGE=ghcr.io/afsecondcurve/listmonk_diy:v7.1.1` in `.env`. Remove the override to follow `latest` again.
 
 #### Update to the latest version of this fork
 

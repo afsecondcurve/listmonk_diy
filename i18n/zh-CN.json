@@ -610,6 +610,7 @@
     "globals.terms.bounces": "退信",
     "globals.terms.campaign": "邮件任务 | 邮件任务",
     "globals.terms.campaigns": "邮件任务",
+    "globals.terms.browserLanguage": "跟随浏览器",
     "globals.terms.cancelled": "已取消",
     "globals.terms.clicks": "点击次数",
     "globals.terms.code": "代码",

@@ -91,6 +91,7 @@ type adminTplData struct {
 	AssetVersion       string
 	CustomAssetVersion string
 	Lang               string
+	AutoLanguage       bool
 	ConfigJS           serverConfig
 	I18nJS             json.RawMessage
 	ReqDuration        string
@@ -213,6 +214,7 @@ func (t *adminTplRenderer) Render(c *echo.Context, w io.Writer, name string, dat
 		AssetVersion:       t.AssetVersion,
 		CustomAssetVersion: t.CustomAssetVersion,
 		Lang:               locale.code,
+		AutoLanguage:       locale.automatic,
 		ConfigJS:           configJS,
 		I18nJS:             locale.js,
 		ReqDuration:        reqDuration,
