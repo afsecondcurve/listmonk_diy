@@ -1,3 +1,4 @@
+import { t } from '../../labels';
 import React from 'react';
 
 import { setDocument, useDocument } from '../../documents/editor/EditorContext';
@@ -7,7 +8,7 @@ import EmailLayoutSidebarPanel from './ConfigurationPanel/input-panels/EmailLayo
 export default function StylesPanel() {
   const block = useDocument().root;
   if (!block) {
-    return <p>Block not found</p>;
+    return <p>{t('missing')}</p>;
   }
 
   const { data, type } = block;

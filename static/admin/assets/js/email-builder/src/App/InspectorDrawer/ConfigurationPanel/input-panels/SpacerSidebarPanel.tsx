@@ -1,3 +1,4 @@
+import { t } from '../../../../labels';
 import React, { useState } from 'react';
 
 import { HeightOutlined } from '@mui/icons-material';
@@ -24,9 +25,9 @@ export default function SpacerSidebarPanel({ data, setData }: SpacerSidebarPanel
   };
 
   return (
-    <BaseSidebarPanel title="Spacer block">
+    <BaseSidebarPanel title={t('spacerBlock')}>
       <SliderInput
-        label="Height"
+        label={t('height')}
         iconLabel={<HeightOutlined sx={{ color: 'text.secondary' }} />}
         units="px"
         step={4}

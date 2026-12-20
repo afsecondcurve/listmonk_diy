@@ -1,3 +1,4 @@
+import { setLabels } from './labels';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App, { AppProps, DEFAULT_SOURCE } from './App';
@@ -20,6 +21,7 @@ function render(containerId: string, props: AppProps, force: boolean = false) {
     const container = document.getElementById(containerId);
     if (!container) return;
 
+    if (props.data?.root) resetDocument(props.data);
     ReactDOM.createRoot(container).render(
       <React.StrictMode>
         <ThemeProvider theme={theme}>
@@ -31,4 +33,4 @@ function render(containerId: string, props: AppProps, force: boolean = false) {
   }
 }
 
-export { App, setDocument, resetDocument, render, isRendered, DEFAULT_SOURCE };
+export { setLabels, App, setDocument, resetDocument, render, isRendered, DEFAULT_SOURCE };

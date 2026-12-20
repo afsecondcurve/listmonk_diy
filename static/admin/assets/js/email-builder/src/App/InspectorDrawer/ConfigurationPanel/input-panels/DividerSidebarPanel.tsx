@@ -1,3 +1,4 @@
+import { t } from '../../../../labels';
 import React, { useState } from 'react';
 
 import { HeightOutlined } from '@mui/icons-material';
@@ -28,14 +29,14 @@ export default function DividerSidebarPanel({ data, setData }: DividerSidebarPan
   const lineHeight = data.props?.lineHeight ?? DividerPropsDefaults.lineHeight;
 
   return (
-    <BaseSidebarPanel title="Divider block">
+    <BaseSidebarPanel title={t('dividerBlock')}>
       <ColorInput
-        label="Color"
+        label={t('color')}
         defaultValue={lineColor}
         onChange={(lineColor) => updateData({ ...data, props: { ...data.props, lineColor } })}
       />
       <SliderInput
-        label="Height"
+        label={t('height')}
         iconLabel={<HeightOutlined sx={{ color: 'text.secondary' }} />}
         units="px"
         step={1}

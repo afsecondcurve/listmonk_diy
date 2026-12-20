@@ -1,8 +1,8 @@
-import { Stack, useTheme } from '@mui/material';
-import React from 'react';
+import { Stack, useMediaQuery, useTheme } from '@mui/material';
+import React, { useLayoutEffect } from 'react';
 
 import { TEditorConfiguration } from '../documents/editor/core';
-import { setDocument, subscribeDocument, useInspectorDrawerOpen, useSamplesDrawerOpen } from '../documents/editor/EditorContext';
+import { subscribeDocument, useInspectorDrawerOpen, useSamplesDrawerOpen } from '../documents/editor/EditorContext';
 import { renderHtmlWithMeta } from '../utils';
 import InspectorDrawer, { INSPECTOR_DRAWER_WIDTH } from './InspectorDrawer';
 import TemplatePanel from './TemplatePanel';
@@ -32,26 +32,21 @@ export interface AppProps {
 }
 
 export default function App(props: AppProps) {
+  const compact = useMediaQuery('(max-width: 700px)');
   const inspectorDrawerOpen = useInspectorDrawerOpen();
   const samplesDrawerOpen = useSamplesDrawerOpen();
 
   const marginLeftTransition = useDrawerTransition('margin-left', samplesDrawerOpen);
   const marginRightTransition = useDrawerTransition('margin-right', inspectorDrawerOpen);
 
-  if (props.data) {
-    setDocument(props.data)
-  } else {
-    setDocument(DEFAULT_SOURCE)
-  }
-
-  if (props.onChange) {
-    subscribeDocument ((document) => {
-      props.onChange?.(
-        document,
-        renderHtmlWithMeta(document, { rootBlockId: 'root', outlook: Boolean(document.root?.data?.outlook) })
-      )
-    })
-  }
+  useLayoutEffect(() => {
+    if (!props.onChange) return;
+    return subscribeDocument((document) => {
+      props.onChange?.(document, renderHtmlWithMeta(document, {
+        rootBlockId: 'root', outlook: document.root?.type === 'EmailLayout' && Boolean(document.root.data.outlook),
+      }));
+    });
+  }, [props.onChange]);
 
   return (
     <>
@@ -59,7 +54,7 @@ export default function App(props: AppProps) {
 
       <Stack
         sx={{
-          marginRight: inspectorDrawerOpen ? `${INSPECTOR_DRAWER_WIDTH}px` : 0,
+          marginRight: !compact && inspectorDrawerOpen ? `${INSPECTOR_DRAWER_WIDTH}px` : 0,
           transition: [marginLeftTransition, marginRightTransition].join(', '),
           height: props.height ? props.height : 'auto',
         }}

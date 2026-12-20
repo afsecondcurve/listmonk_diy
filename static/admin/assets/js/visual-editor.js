@@ -16,17 +16,21 @@ class VisualEditor extends HTMLElement {
       ta.hidden = true;
     }
 
+    // Initial hydration must not emit an edit or replace saved HTML with a regenerated copy.
+    this._initial = null;
     if (initial) {
-      try { this._pending = JSON.parse(initial); } catch (e) { this._pending = null; }
+      try { this._initial = JSON.parse(initial); } catch { this._initial = null; }
     }
     const base = this.getAttribute('base') || '/admin/static/email-builder';
-    const script = new URL(`${base}/email-builder.umd.js`, document.baseURI).href
-      .replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+    // 资源缓存有效期为一年，编辑器与父页面必须使用同一个构建版本。
+    const bundle = new URL(`${base}/email-builder.umd.js`, document.baseURI);
+    bundle.searchParams.set('v', this.dataset.version);
+    const script = bundle.href.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 
     const iframe = document.createElement('iframe');
     iframe.id = 'visual-editor';
     iframe.className = 'visual-editor';
-    iframe.title = 'Visual email editor';
+    iframe.title = window._LM_I18N['builder.title'];
 
     iframe.setAttribute('sandbox', 'allow-scripts allow-downloads allow-forms');
     this.iframe = iframe;
@@ -63,9 +67,13 @@ class VisualEditor extends HTMLElement {
     if (!this.iframe || msg.source !== this.iframe.contentWindow) {
       return;
     }
-    if (msg.data === 'visualeditor.ready') {
+    if (msg.data === 'visualeditor.init') {
+      const labels = Object.fromEntries(Object.entries(window._LM_I18N).filter(([key]) => key.startsWith('builder.')));
+      this.iframe.contentWindow.postMessage({ type: 'visualeditor.labels', labels, lang: document.documentElement.lang, initial: this._initial }, '*');
+    } else if (msg.data === 'visualeditor.ready') {
       this._ready = true;
-      this.render(this._pending);
+      if (this._pending) this.render(this._pending);
+      this._pending = undefined;
       this.dispatchEvent(new CustomEvent('editor-ready', { bubbles: true }));
     } else if (msg.data === 'visualeditor.select-media') {
       this.dispatchEvent(new CustomEvent('visual-media', { bubbles: true }));
@@ -86,20 +94,25 @@ function visualEditorFrame() {
     parent.postMessage('visualeditor.ready', '*');
   });
   ready.observe(container, { childList: true });
-  editor.render(container.id, {
-    data: {},
-    onChange: (data, body) => {
-      // Fix quotes in Go {{ templating }} that email-builder HTML-escapes.
-      body = body.replace(/\{\{[^}]*\}\}/g, (m) => m.replace(/&quot;/g, '"'));
-      parent.postMessage({ type: 'visualeditor.change', source: JSON.stringify(data), body }, '*');
-    },
-  });
-
+  parent.postMessage('visualeditor.init', '*');
+  let initialized = false;
   window.addEventListener('message', ({ source, data }) => {
     if (source !== parent || !data) {
       return;
     }
-    if (data.type === 'visualeditor.render' && data.source) {
+    if (data.type === 'visualeditor.labels' && !initialized) {
+      initialized = true;
+      document.documentElement.lang = data.lang;
+      editor.setLabels(data.labels);
+      editor.render(container.id, {
+        data: data.initial,
+        onChange: (data, body) => {
+          // Fix quotes in Go {{ templating }} that email-builder HTML-escapes.
+          body = body.replace(/\{\{[^}]*\}\}/g, (m) => m.replace(/&quot;/g, '"'));
+          parent.postMessage({ type: 'visualeditor.change', source: JSON.stringify(data), body }, '*');
+        },
+      });
+    } else if (data.type === 'visualeditor.render' && data.source) {
       editor.resetDocument(data.source);
     } else if (data.type === 'visualeditor.insert-media') {
       const input = document.querySelector('.image-url input');

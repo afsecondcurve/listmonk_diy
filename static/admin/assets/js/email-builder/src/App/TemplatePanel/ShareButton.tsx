@@ -1,3 +1,4 @@
+import { t } from '../../labels';
 import React, { useState } from 'react';
 
 import { IosShareOutlined } from '@mui/icons-material';
@@ -12,7 +13,7 @@ export default function ShareButton() {
   const onClick = async () => {
     const c = encodeURIComponent(JSON.stringify(document));
     location.hash = `#code/${btoa(c)}`;
-    setMessage('The URL was updated. Copy it to share your current template.');
+    setMessage(t('shared'));
   };
 
   const onClose = () => {
@@ -22,7 +23,7 @@ export default function ShareButton() {
   return (
     <>
       <IconButton onClick={onClick}>
-        <Tooltip title="Share current template">
+        <Tooltip title={t('share')}>
           <IosShareOutlined fontSize="small" />
         </Tooltip>
       </IconButton>

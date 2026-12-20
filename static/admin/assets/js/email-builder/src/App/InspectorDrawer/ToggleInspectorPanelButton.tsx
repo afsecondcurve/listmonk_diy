@@ -1,3 +1,4 @@
+import { t } from '../../labels';
 import React from 'react';
 
 import { AppRegistrationOutlined, LastPageOutlined } from '@mui/icons-material';
@@ -13,13 +14,13 @@ export default function ToggleInspectorPanelButton() {
   };
   if (inspectorDrawerOpen) {
     return (
-      <IconButton onClick={handleClick}>
+      <IconButton aria-label={t('closePanel')} onClick={handleClick}>
         <LastPageOutlined fontSize="small" />
       </IconButton>
     );
   }
   return (
-    <IconButton onClick={handleClick}>
+    <IconButton aria-label={t('openPanel')} onClick={handleClick}>
       <AppRegistrationOutlined fontSize="small" />
     </IconButton>
   );

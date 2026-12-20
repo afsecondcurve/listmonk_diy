@@ -20,7 +20,7 @@
 				<textarea class="plain-editor m-0" name="content" x-model="form.body" :disabled="!canEdit"></textarea>
 			</template>
 			<template x-if="contentReady && form.content_type === 'visual'">
-				<visual-editor base="{{ URI "/admin/static/email-builder" }}" @editor-change="form.body = $event.detail.body; form.body_source = $event.detail.source"><textarea>{{ $c.BodySource.String }}</textarea></visual-editor>
+				<visual-editor data-version="{{ $root.AssetVersion }}" base="{{ URI "/admin/static/email-builder" }}" @editor-change="form.body = $event.detail.body; form.body_source = $event.detail.source"><textarea>{{ $c.BodySource.String }}</textarea></visual-editor>
 			</template>
 		</div>
 	</fieldset>

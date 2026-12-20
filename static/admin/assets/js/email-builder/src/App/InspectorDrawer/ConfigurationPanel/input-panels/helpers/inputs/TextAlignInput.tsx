@@ -1,3 +1,4 @@
+import { t } from '../../../../../../labels';
 import React, { useState } from 'react';
 
 import { FormatAlignCenterOutlined, FormatAlignLeftOutlined, FormatAlignRightOutlined } from '@mui/icons-material';
@@ -22,13 +23,13 @@ export default function TextAlignInput({ label, defaultValue, onChange }: Props)
         onChange(value);
       }}
     >
-      <ToggleButton value="left">
+      <ToggleButton value="left" aria-label={t('left')}>
         <FormatAlignLeftOutlined fontSize="small" />
       </ToggleButton>
-      <ToggleButton value="center">
+      <ToggleButton value="center" aria-label={t('center')}>
         <FormatAlignCenterOutlined fontSize="small" />
       </ToggleButton>
-      <ToggleButton value="right">
+      <ToggleButton value="right" aria-label={t('right')}>
         <FormatAlignRightOutlined fontSize="small" />
       </ToggleButton>
     </RadioGroupInput>

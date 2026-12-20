@@ -1,3 +1,4 @@
+import { t } from '../../../labels';
 import React, { useState } from 'react';
 
 import { FileUploadOutlined } from '@mui/icons-material';
@@ -15,7 +16,7 @@ export default function ImportJson() {
 
   return (
     <>
-      <Tooltip title="Import JSON">
+      <Tooltip title={t('importJSON')}>
         <IconButton onClick={() => setOpen(true)}>
           <FileUploadOutlined fontSize="small" />
         </IconButton>

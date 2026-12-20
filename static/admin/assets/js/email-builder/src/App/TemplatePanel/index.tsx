@@ -1,3 +1,4 @@
+import { t } from '../../labels';
 import React from 'react';
 
 import { MonitorOutlined, PhoneIphoneOutlined } from '@mui/icons-material';
@@ -85,7 +86,7 @@ export default function TemplatePanel() {
         justifyContent="space-between"
         alignItems="center"
       >
-        <Stack px={2} direction="row" gap={2} width="100%" justifyContent="space-between" alignItems="center">
+        <Stack px={1} direction="row" gap={2} width="100%" justifyContent="space-between" alignItems="center" sx={{ minWidth: 0, overflowX: 'auto', '& > *': { flexShrink: 0 } }}>
           <Stack direction="row" spacing={2}>
             <MainTabsGroup />
           </Stack>
@@ -93,13 +94,13 @@ export default function TemplatePanel() {
             <DownloadJson />
             <ImportJson />
             <ToggleButtonGroup value={selectedScreenSize} exclusive size="small" onChange={handleScreenSizeChange}>
-              <ToggleButton value="desktop">
-                <Tooltip title="Desktop view">
+              <ToggleButton value="desktop" aria-label={t('desktop')}>
+                <Tooltip title={t('desktop')}>
                   <MonitorOutlined fontSize="small" />
                 </Tooltip>
               </ToggleButton>
-              <ToggleButton value="mobile">
-                <Tooltip title="Mobile view">
+              <ToggleButton value="mobile" aria-label={t('mobile')}>
+                <Tooltip title={t('mobile')}>
                   <PhoneIphoneOutlined fontSize="small" />
                 </Tooltip>
               </ToggleButton>

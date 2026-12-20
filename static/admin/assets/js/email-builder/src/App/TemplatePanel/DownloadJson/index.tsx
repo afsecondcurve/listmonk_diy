@@ -1,3 +1,4 @@
+import { t } from '../../../labels';
 import React, { useMemo } from 'react';
 
 import { FileDownloadOutlined } from '@mui/icons-material';
@@ -11,7 +12,7 @@ export default function DownloadJson() {
     return `data:text/plain,${encodeURIComponent(JSON.stringify(doc, null, '  '))}`;
   }, [doc]);
   return (
-    <Tooltip title="Download JSON file">
+    <Tooltip title={t('download')}>
       <IconButton href={href} download="emailTemplate.json">
         <FileDownloadOutlined fontSize="small" />
       </IconButton>

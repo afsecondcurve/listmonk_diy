@@ -8,7 +8,7 @@ import HighlightedCodePanel from './helper/HighlightedCodePanel';
 export default function HtmlPanel() {
   const document = useDocument();
   const code = useMemo(
-    () => renderHtmlWithMeta(document, { rootBlockId: 'root', outlook: Boolean(document.root?.data?.outlook) }),
+    () => renderHtmlWithMeta(document, { rootBlockId: 'root', outlook: document.root?.type === 'EmailLayout' && Boolean(document.root.data.outlook) }),
     [document]
   );
   return <HighlightedCodePanel type="html" value={code} />;

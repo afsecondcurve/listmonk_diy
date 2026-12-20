@@ -1,3 +1,4 @@
+import { t } from '../../../../labels';
 import {
   VerticalAlignBottomOutlined,
   VerticalAlignCenterOutlined,
@@ -35,9 +36,9 @@ export default function ImageSidebarPanel({ data, setData }: ImageSidebarPanelPr
   const props = (data && (data as ListmonkImageProps).props) || {};
 
   return (
-    <BaseSidebarPanel title="Image block">
+    <BaseSidebarPanel title={t('imageBlock')}>
       <TextInput
-        label="Source URL"
+        label={t('source')}
         className="image-url"
         defaultValue={data.props?.url ?? ''}
         onChange={(v) => {
@@ -45,21 +46,21 @@ export default function ImageSidebarPanel({ data, setData }: ImageSidebarPanelPr
           updateData({ ...data, props: { ...data.props, url } });
         }}
       />
-      <a href="#" class="select-media"
+      <a href="#" className="select-media"
         style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', marginTop: '5px' }}
         onClick={(e) => {
         // @ts-ignore
         window.parent.postMessage('visualeditor.select-media', '*');
         e.preventDefault();
-      }}><CloudUploadIcon style={{fontSize: '1rem'}} /> Select media</a>
+      }}><CloudUploadIcon style={{fontSize: '1rem'}} /> {t('media')}</a>
 
       <TextInput
-        label="Alt text"
+        label={t('alt')}
         defaultValue={data.props?.alt ?? ''}
         onChange={(alt) => updateData({ ...data, props: { ...data.props, alt } })}
       />
       <TextInput
-        label="Click through URL"
+        label={t('target')}
         defaultValue={data.props?.linkHref ?? ''}
         onChange={(v) => {
           const linkHref = v.trim().length === 0 ? null : v.trim();
@@ -68,29 +69,29 @@ export default function ImageSidebarPanel({ data, setData }: ImageSidebarPanelPr
       />
       <Stack direction="row" spacing={2}>
         <TextDimensionInput
-          label="Width"
+          label={t('width')}
           defaultValue={data.props?.width}
           onChange={(width) => updateData({ ...data, props: { ...data.props, width } })}
         />
         <TextDimensionInput
-          label="Height"
+          label={t('height')}
           defaultValue={data.props?.height}
           onChange={(height) => updateData({ ...data, props: { ...data.props, height } })}
         />
       </Stack>
 
       <RadioGroupInput
-        label="Alignment"
+        label={t('align')}
         defaultValue={data.props?.contentAlignment ?? 'middle'}
         onChange={(contentAlignment) => updateData({ ...data, props: { ...data.props, contentAlignment } })}
       >
-        <ToggleButton value="top">
+        <ToggleButton value="top" aria-label={t('top')}>
           <VerticalAlignTopOutlined fontSize="small" />
         </ToggleButton>
-        <ToggleButton value="middle">
+        <ToggleButton value="middle" aria-label={t('middle')}>
           <VerticalAlignCenterOutlined fontSize="small" />
         </ToggleButton>
-        <ToggleButton value="bottom">
+        <ToggleButton value="bottom" aria-label={t('bottom')}>
           <VerticalAlignBottomOutlined fontSize="small" />
         </ToggleButton>
       </RadioGroupInput>
@@ -103,7 +104,7 @@ export default function ImageSidebarPanel({ data, setData }: ImageSidebarPanelPr
             onChange={(e) => updateData({ ...data, props: { ...data.props, embed: e.target.checked } })}
           />
         }
-        label="Embed inline (CID)"
+        label={t('cid')}
       />
 
       <MultiStylePropertyPanel

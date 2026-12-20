@@ -22,7 +22,7 @@ type TButtonProps = {
 };
 export const BUTTONS: TButtonProps[] = [
   {
-    label: 'Heading',
+    label: 'heading',
     icon: <HMobiledataOutlined />,
     block: () => ({
       type: 'Heading',
@@ -35,7 +35,7 @@ export const BUTTONS: TButtonProps[] = [
     }),
   },
   {
-    label: 'Text',
+    label: 'text',
     icon: <NotesOutlined />,
     block: () => ({
       type: 'Text',
@@ -50,7 +50,7 @@ export const BUTTONS: TButtonProps[] = [
   },
 
   {
-    label: 'Button',
+    label: 'button',
     icon: <SmartButtonOutlined />,
     block: () => ({
       type: 'Button',
@@ -64,7 +64,7 @@ export const BUTTONS: TButtonProps[] = [
     }),
   },
   {
-    label: 'Image',
+    label: 'image',
     icon: <ImageOutlined />,
     block: () => ({
       type: 'Image',
@@ -80,7 +80,7 @@ export const BUTTONS: TButtonProps[] = [
     }),
   },
   {
-    label: 'Avatar',
+    label: 'avatar',
     icon: <AccountCircleOutlined />,
     block: () => ({
       type: 'Avatar',
@@ -94,7 +94,7 @@ export const BUTTONS: TButtonProps[] = [
     }),
   },
   {
-    label: 'Divider',
+    label: 'divider',
     icon: <HorizontalRuleOutlined />,
     block: () => ({
       type: 'Divider',
@@ -107,7 +107,7 @@ export const BUTTONS: TButtonProps[] = [
     }),
   },
   {
-    label: 'Spacer',
+    label: 'spacer',
     icon: <Crop32Outlined />,
     block: () => ({
       type: 'Spacer',
@@ -115,7 +115,7 @@ export const BUTTONS: TButtonProps[] = [
     }),
   },
   {
-    label: 'Html',
+    label: 'html',
     icon: <HtmlOutlined />,
     block: () => ({
       type: 'Html',
@@ -130,7 +130,7 @@ export const BUTTONS: TButtonProps[] = [
     }),
   },
   {
-    label: 'Columns',
+    label: 'columns',
     icon: <ViewColumnOutlined />,
     block: () => ({
       type: 'ColumnsContainer',
@@ -145,7 +145,7 @@ export const BUTTONS: TButtonProps[] = [
     }),
   },
   {
-    label: 'Container',
+    label: 'container',
     icon: <LibraryAddOutlined />,
     block: () => ({
       type: 'Container',

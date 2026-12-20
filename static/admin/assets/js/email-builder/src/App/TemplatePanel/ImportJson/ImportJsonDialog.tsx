@@ -1,3 +1,4 @@
+import { t } from '../../../labels';
 import React, { useState } from 'react';
 
 import {
@@ -37,7 +38,7 @@ export default function ImportJsonDialog({ onClose }: ImportJsonDialogProps) {
 
   return (
     <Dialog open onClose={onClose}>
-      <DialogTitle>Import JSON</DialogTitle>
+      <DialogTitle>{t('importJSON')}</DialogTitle>
       <form
         onSubmit={(ev) => {
           ev.preventDefault();
@@ -52,23 +53,24 @@ export default function ImportJsonDialog({ onClose }: ImportJsonDialogProps) {
       >
         <DialogContent>
           <Typography color="text.secondary" paragraph>
-            Copy and paste an EmailBuilder.js JSON (
+            {t('paste')} (
             <Link
               href="https://gist.githubusercontent.com/jordanisip/efb61f56ba71bd36d3a9440122cb7f50/raw/30ea74a6ac7e52ebdc309bce07b71a9286ce2526/emailBuilderTemplate.json"
               target="_blank"
               underline="none"
             >
-              example
+              {t('example')}
             </Link>
             ).
           </Typography>
           {errorAlert}
           <TextField
+            label={t('importJSON')}
             error={error !== null}
             value={value}
             onChange={handleChange}
             type="text"
-            helperText="This will override your current template."
+            helperText={t('overwrite')}
             variant="outlined"
             fullWidth
             rows={10}
@@ -77,10 +79,10 @@ export default function ImportJsonDialog({ onClose }: ImportJsonDialogProps) {
         </DialogContent>
         <DialogActions>
           <Button type="button" onClick={onClose}>
-            Cancel
+            {t('cancel')}
           </Button>
           <Button variant="contained" type="submit" disabled={error !== null}>
-            Import
+            {t('import')}
           </Button>
         </DialogActions>
       </form>

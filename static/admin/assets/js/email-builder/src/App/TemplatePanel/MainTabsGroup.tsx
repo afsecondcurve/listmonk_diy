@@ -1,3 +1,4 @@
+import { t } from '../../labels';
 import React from 'react';
 
 import { CodeOutlined, DataObjectOutlined, EditOutlined, PreviewOutlined } from '@mui/icons-material';
@@ -24,32 +25,36 @@ export default function MainTabsGroup() {
     <Tabs value={selectedMainTab} onChange={handleChange}>
       <Tab
         value="editor"
+        aria-label={t('edit')}
         label={
-          <Tooltip title="Edit">
+          <Tooltip title={t('edit')}>
             <EditOutlined fontSize="small" />
           </Tooltip>
         }
       />
       <Tab
         value="preview"
+        aria-label={t('preview')}
         label={
-          <Tooltip title="Preview">
+          <Tooltip title={t('preview')}>
             <PreviewOutlined fontSize="small" />
           </Tooltip>
         }
       />
       <Tab
         value="html"
+        aria-label={t('htmlOutput')}
         label={
-          <Tooltip title="HTML output">
+          <Tooltip title={t('htmlOutput')}>
             <CodeOutlined fontSize="small" />
           </Tooltip>
         }
       />
       <Tab
         value="json"
+        aria-label={t('jsonOutput')}
         label={
-          <Tooltip title="JSON output">
+          <Tooltip title={t('jsonOutput')}>
             <DataObjectOutlined fontSize="small" />
           </Tooltip>
         }

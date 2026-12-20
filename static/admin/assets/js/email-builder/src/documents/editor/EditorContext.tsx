@@ -24,7 +24,7 @@ const editorStateStore = create(subscribeWithSelector<TValue>(() => ({
   selectedMainTab: 'editor',
   selectedScreenSize: 'desktop',
 
-  inspectorDrawerOpen: true,
+  inspectorDrawerOpen: !window.matchMedia('(max-width: 700px)').matches,
   samplesDrawerOpen: true,
 })));
 
@@ -33,7 +33,7 @@ export function useDocument() {
 }
 
 export function subscribeDocument (listener: (selectedState: TEditorConfiguration, previousSelectedState: TEditorConfiguration) => void) {
-  editorStateStore.subscribe((state) => state.document, listener)
+  return editorStateStore.subscribe((state) => state.document, listener);
 }
 
 export function useSelectedBlockId() {

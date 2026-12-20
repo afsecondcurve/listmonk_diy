@@ -1,3 +1,4 @@
+import { t } from '../../../../labels';
 import React from 'react';
 
 import { ArrowDownwardOutlined, ArrowUpwardOutlined, ContentCopyOutlined, DeleteOutlined } from '@mui/icons-material';
@@ -99,9 +100,9 @@ export default function TuneMenu({ blockId }: Props) {
       if (cloned.type === 'Container' && cloned.data.props?.childrenIds) {
         cloned.data.props.childrenIds = cloned.data.props.childrenIds.map(cloneBlock);
       } else if (cloned.type === 'ColumnsContainer' && cloned.data.props?.columns) {
-        cloned.data.props.columns = cloned.data.props.columns.map((c) => ({
-          childrenIds: c.childrenIds?.map(cloneBlock) ?? [],
-        }));
+        for (const column of cloned.data.props.columns) {
+          column.childrenIds = column.childrenIds.map(cloneBlock);
+        }
       }
 
       clones[newId] = cloned;
@@ -246,22 +247,22 @@ export default function TuneMenu({ blockId }: Props) {
   return (
     <Paper sx={sx} onClick={(ev) => ev.stopPropagation()}>
       <Stack>
-        <Tooltip title="Move up" placement="left-start">
+        <Tooltip title={t('moveUp')} placement="left-start">
           <IconButton onClick={() => handleMoveClick('up')} sx={{ color: 'text.primary' }}>
             <ArrowUpwardOutlined fontSize="small" />
           </IconButton>
         </Tooltip>
-        <Tooltip title="Move down" placement="left-start">
+        <Tooltip title={t('moveDown')} placement="left-start">
           <IconButton onClick={() => handleMoveClick('down')} sx={{ color: 'text.primary' }}>
             <ArrowDownwardOutlined fontSize="small" />
           </IconButton>
         </Tooltip>
-        <Tooltip title="Duplicate" placement="left-start">
+        <Tooltip title={t('duplicate')} placement="left-start">
           <IconButton onClick={handleDuplicateClick} sx={{ color: 'text.primary' }}>
             <ContentCopyOutlined fontSize="small" />
           </IconButton>
         </Tooltip>
-        <Tooltip title="Delete" placement="left-start">
+        <Tooltip title={t('delete')} placement="left-start">
           <IconButton onClick={handleDeleteClick} sx={{ color: 'text.primary' }}>
             <DeleteOutlined fontSize="small" />
           </IconButton>

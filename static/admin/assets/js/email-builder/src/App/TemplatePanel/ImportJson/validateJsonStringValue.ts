@@ -1,3 +1,4 @@
+import { t } from '../../../labels';
 import { EditorConfigurationSchema, TEditorConfiguration } from '../../../documents/editor/core';
 
 type TResult = { error: string; data?: undefined } | { data: TEditorConfiguration; error?: undefined };
@@ -7,16 +8,16 @@ export default function validateTextAreaValue(value: string): TResult {
   try {
     jsonObject = JSON.parse(value);
   } catch {
-    return { error: 'Invalid json' };
+    return { error: t('invalidJSON') };
   }
 
   const parseResult = EditorConfigurationSchema.safeParse(jsonObject);
   if (!parseResult.success) {
-    return { error: 'Invalid JSON schema' };
+    return { error: t('invalidSchema') };
   }
 
-  if (!parseResult.data.root) {
-    return { error: 'Missing "root" node' };
+  if (parseResult.data.root?.type !== 'EmailLayout') {
+    return { error: t('missingRoot') };
   }
 
   return { data: parseResult.data };
