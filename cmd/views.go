@@ -33,6 +33,11 @@ func (v adminView) Can(perms ...string) bool {
 	return can(v.Profile, perms...)
 }
 
+func (v adminView) CanSeeSubscriptions() bool {
+	all, ids := v.Profile.GetPermittedLists(auth.PermTypeGet | auth.PermTypeManage)
+	return all || len(ids) > 0
+}
+
 func (v adminView) CanManageList(id int) bool {
 	return canManageList(v.Profile, id)
 }

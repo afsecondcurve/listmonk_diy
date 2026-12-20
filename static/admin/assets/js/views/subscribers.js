@@ -193,33 +193,44 @@ function component(sub = null) {
 
     // ===============
     // Bulk actions.
-    onExport(allSelected, selected, total) {
-      const num = (!allSelected && selected.length > 0) ? selected.length : total;
-      u.confirm(i18n.tc('subscribers.confirmExport', num)).then((ok) => {
-        if (!ok) {
-          return;
-        }
+    exportIDs: [],
+    exportScope: 'all',
+    exportFormat: 'basic',
+    exportTags: false,
+    exportSpecific: false,
+    exportLists: [],
+    get invalidExportLists() {
+      return this.exportFormat === 'subscriptions' && this.exportSpecific &&
+        (!this.exportLists.length || this.exportLists.some((list) => !Number.isInteger(list.id)));
+    },
+    openExport() {
+      if (this.filtersChanged) return;
+      this.exportScope = this.exportIDs.length ? 'selected' : 'all';
+      this.exportFormat = 'basic';
+      this.exportTags = false;
+      this.exportSpecific = false;
+      this.exportLists = [];
+      this.$refs.exportDialog.showModal();
+    },
 
-        const q = new URLSearchParams();
-        if (this.subscriberFilters.search) {
-          q.append('search', this.subscriberFilters.search);
-        }
-        if (this.subscriberFilters.query) {
-          q.append('query', this.subscriberFilters.query);
-        }
-        this.subscriberFilters.listIDs.forEach((id) => q.append('list_id', id));
-        if (this.subscriberFilters.status) {
-          q.append('status', this.subscriberFilters.status);
-        }
-        if (this.subscriberFilters.subStatus) {
-          q.append('subscription_status', this.subscriberFilters.subStatus);
-        }
-        if (!allSelected && selected.length > 0) {
-          selected.forEach((id) => q.append('id', id));
-        }
-
-        window.location.href = `${urls.api}/subscribers/export?${q.toString()}`;
-      });
+    onExport() {
+      if (this.filtersChanged || this.invalidExportLists || (this.exportScope === 'selected' && !this.exportIDs.length)) return;
+      const { search, query, listIDs, status, subStatus } = this.subscriberFilters;
+      const q = new URLSearchParams();
+      if (search) q.set('search', search);
+      if (query) q.set('query', query);
+      const ids = !listIDs.length && this.exportFormat === 'subscriptions' && this.exportSpecific
+        ? this.exportLists.map((l) => l.id) : listIDs;
+      for (const id of ids) q.append('list_id', id);
+      if (status) q.set('status', status);
+      if (subStatus) q.set('subscription_status', subStatus);
+      if (this.exportScope === 'selected') {
+        for (const id of this.exportIDs) q.append('id', id);
+      }
+      if (this.exportFormat === 'subscriptions') q.set('format', 'subscriptions');
+      if (this.exportTags) q.set('include_tags', 'true');
+      this.$refs.exportDialog.close();
+      window.location.href = this.$refs.exportDialog.dataset.url + `?${q}`;
     },
 
     async onDeleteSelected(allSelected, selected, total) {

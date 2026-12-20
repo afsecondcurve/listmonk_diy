@@ -40,6 +40,9 @@
 			{{- if gt $d.Page.Page 1 }} {{ template "filter-badge" dict "Label" (.L.Ts "globals.terms.page" "n" (printf "%d" $d.Page.Page)) "URL" ($d.Page.FilterURL $base) }}{{ end }}
 		</div>
 		<div class="hstack justify-end buttons">
+			{{ if $d.Page.Total }}
+			<button type="button" class="outline" data-testid="export-contacts" :disabled="filtersChanged" @click="openExport">{{ Icon "download-cloud" }} {{ .L.T "globals.buttons.export" }}</button>
+			{{ end }}
 			{{ if $d.Can "subscribers:get_all" }}<a class="button outline" href="{{ URI "/admin/subscribers/segments" }}">{{ .L.T "segments.title" }}</a>{{ end }}
 			{{- if $d.Can "subscribers:import" }}
 				<a href="{{ URI "/admin/subscribers/import" }}{{ if and $selectedList (eq $selectedList.Status "active") ($d.CanManageList $selectedList.ID) }}?list_id={{ $selectedList.ID }}{{ end }}" class="button outline" data-testid="btn-import">{{ Icon "upload" }} {{ .L.T "import.title" }}</a>
@@ -130,7 +133,7 @@
 
 	<p role="status" x-cloak x-show="filtersChanged">{{ .L.T "subscribers.pendingFilters" }}</p>
 	<div class="card page-content has-table" :inert="filtersChanged">
-		<div class="table-wrapper" x-data="table({ query: {{ ToJSON $d.Page.Query }}, filters: {{ ToJSON $d.Page.QueryParams }}, total: {{ $d.Page.Total }} })" :aria-busy="isLoading('subscribers')" @change="onChange($event)">
+		<div class="table-wrapper" x-effect="exportIDs = selected.slice()" x-data="table({ query: {{ ToJSON $d.Page.Query }}, filters: {{ ToJSON $d.Page.QueryParams }}, total: {{ $d.Page.Total }} })" :aria-busy="isLoading('subscribers')" @change="onChange($event)">
 			<template x-if="numSelected > 0">
 				<ot-dropdown class="bulk-actions" data-variant="primary">
 					<button popovertarget="sub-bulk-actions" type="button" class="small" data-testid="btn-bulk-actions">
@@ -142,7 +145,7 @@
 								{{ Icon "check-square" }} <span x-text="selectAllLabel"></span>
 							</button>
 						{{- end }}
-						<button type="button" role="menuitem" class="ghost" data-testid="btn-export-subscribers" @click.prevent="onExport(allSelected, selected, total)">{{ Icon "download-cloud" }} {{ .L.T "globals.buttons.export" }}</button>
+						<button type="button" role="menuitem" class="ghost" data-testid="btn-export-subscribers" @click.prevent="openExport">{{ Icon "download-cloud" }} {{ .L.T "globals.buttons.export" }}</button>
 						{{- if $d.Can "subscribers:manage" }}
 							<button type="button" role="menuitem" class="ghost" data-testid="btn-manage-lists" @click.prevent="onOpenManageLists(allSelected, selected)">{{ Icon "list" }} {{ .L.T "subscribers.manageLists" }}</button>
 							<button type="button" role="menuitem" class="ghost" data-testid="btn-manage-blocklist" @click.prevent="onBlocklistSelected(allSelected, selected, total)">{{ Icon "user-x" }} {{ .L.T "globals.terms.blocklist" }}</button>
@@ -244,6 +247,42 @@
 			{{- template "pagination" $d.Page.Pagination }}
 		</div>
 	</div>
+
+	<dialog x-ref="exportDialog" data-url="{{ URI "/api/subscribers/export" }}" class="contact-export" aria-labelledby="export-title">
+		<form class="dialog-card" @submit.prevent="onExport">
+			<header class="dialog-head"><h4 class="dialog-title" id="export-title">{{ .L.T "subExport.title" }}</h4></header>
+			<section class="dialog-body vstack gap-3">
+				<label data-field>{{ .L.T "subExport.scope" }}
+					<select x-model="exportScope">
+						<option value="selected" :disabled="!exportIDs.length" x-text="'{{ .L.T "subExport.page" }} (' + exportIDs.length + ')'"></option>
+						<option value="all">{{ .L.T "subExport.all" }} ({{ $d.Page.Total }})</option>
+					</select>
+				</label>
+				<label data-field>{{ .L.T "subExport.columns" }}
+					<select x-model="exportFormat">
+						<option value="basic">{{ .L.T "subExport.base" }}</option>
+						{{ if $d.CanSeeSubscriptions }}<option value="subscriptions">{{ .L.T "subExport.detail" }}</option>{{ end }}
+					</select>
+					<small data-hint x-show="exportFormat === 'subscriptions'">{{ .L.T "subExport.hint" }}</small>
+				</label>
+				{{ if and $d.CanSeeSubscriptions (not $d.CurrentList) (not $listID) (ne $subStatus "none") }}
+				<div class="vstack gap-2" x-show="exportFormat === 'subscriptions'">
+					<label><input type="checkbox" x-model="exportSpecific" /> {{ .L.T "subExport.limitLists" }}</label>
+					<div x-show="exportSpecific">
+						{{ template "list-selector" dict "Root" . "Model" "exportLists" "ListID" "export-lists" "Placeholder" "subExport.pick" }}
+						<small data-hint>{{ .L.T "subExport.help" }}</small>
+					</div>
+				</div>
+				{{ end }}
+				{{ if $d.CanViewSubscriberTags }}<label><input type="checkbox" x-model="exportTags" /> {{ .L.T "subExport.tags" }}</label>{{ end }}
+				<small class="text-light">{{ .L.T "subExport.private" }}</small>
+			</section>
+			<footer class="dialog-foot">
+				<button type="button" class="outline" @click="$refs.exportDialog.close()">{{ .L.T "globals.buttons.cancel" }}</button>
+				<button type="submit" data-confirm-ok :disabled="filtersChanged || invalidExportLists">{{ Icon "download-cloud" }} {{ .L.T "globals.buttons.export" }}</button>
+			</footer>
+		</form>
+	</dialog>
 
 	<dialog x-ref="listDialog">
 		<form @submit.prevent="onSubmitManageLists">

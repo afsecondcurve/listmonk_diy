@@ -557,3 +557,20 @@ SELECT JSON_BUILD_OBJECT(
     'link_clicks', JSON_AGG(JSON_BUILD_OBJECT('date', w.date, 'count', COALESCE(c.count, 0)) ORDER BY w.date)
 )
 FROM weeks w LEFT JOIN views v ON v.date = w.date LEFT JOIN clicks c ON c.date = w.date;
+
+-- name: subscriber-export-details
+-- raw: true
+-- 先按联系人游标分批，再展开同一筛选范围内的名单关系，避免在批次边界漏掉第二个名单。
+SELECT b.*,
+    CASE WHEN $8::boolean THEN COALESCE((
+        SELECT json_agg(json_build_object('id', l.id, 'name', l.name, 'subscription_status', sl.status,
+            'subscription_created_at', sl.created_at, 'subscription_updated_at', sl.updated_at) ORDER BY l.id)
+        FROM subscriber_lists sl JOIN lists l ON l.id = sl.list_id
+        WHERE sl.subscriber_id = b.id
+          AND (cardinality($1::int[]) = 0 OR sl.list_id = ANY($1))
+          AND ($4 = '' OR sl.status = $4::subscription_status)
+    ), '[]') END AS subscriptions,
+    CASE WHEN $9::boolean THEN COALESCE((
+        SELECT json_agg(tag ORDER BY tag) FROM subscriber_tags WHERE subscriber_id=b.id
+    ), '[]')::text ELSE '' END AS tags
+FROM (%contacts%) b ORDER BY b.id;

@@ -1024,5 +1024,19 @@
     "users.userRole": "User role | User roles",
     "users.userRoles": "User roles",
     "users.usernameHelp": "Used with password login",
-    "users.verifyEmail": "Verify e-mail"
+    "users.verifyEmail": "Verify e-mail",
+    "subExport.title": "Export contacts",
+    "subExport.scope": "Export scope",
+    "subExport.page": "Selected on this page",
+    "subExport.all": "All matching contacts across pages",
+    "subExport.columns": "CSV contents",
+    "subExport.base": "Basic contact information",
+    "subExport.detail": "Contact and list subscription details",
+    "subExport.tags": "Include contact tags",
+    "subExport.hint": "One row per visible list subscription. Contacts without a list have blank subscription fields. Updated time may differ from the unsubscribe time.",
+    "subExport.private": "The file contains personal information. Store it securely.",
+    "subExport.invalid": "Check the export options and selected lists.",
+    "subExport.limitLists": "Only include selected lists",
+    "subExport.pick": "Select one or more lists",
+    "subExport.help": "The counts above refer to contacts. Only rows matching your list selection will be included."
 }

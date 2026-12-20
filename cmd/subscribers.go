@@ -484,11 +484,12 @@ func (a *App) ExportSubscribers(c *echo.Context) error {
 	// Get the authenticated user.
 	user := auth.GetUser(c)
 
-	// Filter list IDs by permission.
-	listIDs, err := a.filterListQueryByPerm("list_id", c.QueryParams(), user)
+	requested, err := getQueryInts("list_id", c.QueryParams())
 	if err != nil {
-		return err
+		return echo.NewHTTPError(http.StatusBadRequest, a.i18n.T("globals.messages.invalidID"))
 	}
+	const perms = auth.PermTypeGet | auth.PermTypeManage
+	listIDs := user.GetPermittedListIDs(perms, requested)
 
 	// Export only specific subscriber IDs?
 	subIDs, err := getQueryInts("id", c.QueryParams())
@@ -511,8 +512,28 @@ func (a *App) ExportSubscribers(c *echo.Context) error {
 		}
 	}
 
-	// Get the batched export iterator.
-	exp, err := a.core.ExportSubscribers(c.Request().Context(), searchStr, query, subIDs, listIDs, subStatus, c.QueryParam("status"), a.cfg.DBBatchSize)
+	mode := c.QueryParam("format")
+	details, tags := mode == "subscriptions", c.QueryParam("include_tags") == "true"
+	if (mode != "" && mode != "basic" && !details) || (c.QueryParam("include_tags") != "" && !tags && c.QueryParam("include_tags") != "false") {
+		return echo.NewHTTPError(http.StatusBadRequest, a.i18n.T("subExport.invalid"))
+	}
+	if tags && !(adminView{Profile: user}).CanViewSubscriberTags() {
+		return auth.ErrPermDenied
+	}
+	// 全局联系人读取权不等于能看到其全部名单。未指定名单时也必须限定明细范围。
+	if details {
+		if len(requested) > 0 {
+			if len(user.FilterListsByPerm(perms, requested)) != len(requested) {
+				return auth.ErrPermDenied
+			}
+		} else if all, allowed := user.GetPermittedLists(perms); !all {
+			if len(allowed) == 0 {
+				return auth.ErrPermDenied
+			}
+			listIDs = allowed
+		}
+	}
+	exp, err := a.core.ExportSubscribers(c.Request().Context(), searchStr, query, subIDs, listIDs, subStatus, c.QueryParam("status"), a.cfg.DBBatchSize, details, tags)
 	if err != nil {
 		return err
 	}
@@ -526,8 +547,16 @@ func (a *App) ExportSubscribers(c *echo.Context) error {
 	hdr.Set("Content-type", "text/csv")
 	hdr.Set(echo.HeaderContentDisposition, "attachment; filename="+"subscribers.csv")
 	hdr.Set("Content-Transfer-Encoding", "binary")
-	hdr.Set("Cache-Control", "no-cache")
-	if err := wr.Write([]string{"uuid", "email", "name", "attributes", "status", models.FieldCreatedAt, "updated_at"}); err != nil {
+	hdr.Set("Cache-Control", "private, no-store")
+	columns := []string{"uuid", "email", "name", "attributes", "status", models.FieldCreatedAt, "updated_at"}
+	if details {
+		hdr.Set(echo.HeaderContentDisposition, "attachment; filename=subscriptions.csv")
+		columns = append(columns, "list_id", "list_name", "subscription_status", "subscription_created_at", "subscription_updated_at")
+	}
+	if tags {
+		columns = append(columns, "tags")
+	}
+	if err := wr.Write(columns); err != nil {
 		return err
 	}
 
@@ -542,8 +571,7 @@ func (a *App) ExportSubscribers(c *echo.Context) error {
 		}
 
 		for _, r := range out {
-			if err = wr.Write([]string{r.UUID, r.Email, r.Name, r.Attribs, r.Status,
-				r.CreatedAt.Time.String(), r.UpdatedAt.Time.String()}); err != nil {
+			if err = writeSubscriberCSV(wr, r, details, tags); err != nil {
 				a.log.Printf("error streaming CSV export: %v", err)
 				return err
 			}
@@ -558,6 +586,45 @@ func (a *App) ExportSubscribers(c *echo.Context) error {
 
 	wr.Flush()
 	return wr.Error()
+}
+
+func writeSubscriberCSV(w *csv.Writer, r models.SubscriberExport, details, tags bool) error {
+	base := []string{r.UUID, r.Email, r.Name, r.Attribs, r.Status, r.CreatedAt.Time.String(), r.UpdatedAt.Time.String()}
+	if !details && !tags {
+		return w.Write(base)
+	}
+	var lists []models.SubscriberListView
+	if details {
+		if err := json.Unmarshal(r.Subscriptions, &lists); err != nil {
+			return err
+		}
+	}
+	if len(lists) == 0 {
+		lists = []models.SubscriberListView{{}}
+	}
+	for _, l := range lists {
+		row := base
+		if details {
+			id, created, updated := "", "", ""
+			if l.ID > 0 {
+				id = strconv.Itoa(l.ID)
+			}
+			if l.SubscriptionCreatedAt.Valid {
+				created = l.SubscriptionCreatedAt.Time.UTC().Format(time.RFC3339Nano)
+			}
+			if l.SubscriptionUpdatedAt.Valid {
+				updated = l.SubscriptionUpdatedAt.Time.UTC().Format(time.RFC3339Nano)
+			}
+			row = append(row, id, l.Name, l.SubscriptionStatus, created, updated)
+		}
+		if tags {
+			row = append(row, r.Tags)
+		}
+		if err := w.Write(protectCSVFields(row)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // CreateSubscriber handles the creation of a new subscriber.

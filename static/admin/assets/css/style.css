@@ -2659,3 +2659,5 @@ body.admin-public {
         }
     }
 }
+
+.contact-export { width: min(29rem, 94vw); }

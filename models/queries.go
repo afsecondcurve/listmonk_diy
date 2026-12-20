@@ -43,6 +43,7 @@ type Queries struct {
 	QuerySubscribersFiltered               string     `query:"query-subscribers-filtered"`
 	QuerySubscribersCount                  string     `query:"query-subscribers-count"`
 	QuerySubscribersCountAll               *sqlx.Stmt `query:"query-subscribers-count-all"`
+	SubscriberExportDetails                string     `query:"subscriber-export-details"`
 	QuerySubscribersForExport              string     `query:"query-subscribers-for-export"`
 	QuerySubscribersTpl                    string     `query:"query-subscribers-template"`
 	DeleteSubscribersByQuery               string     `query:"delete-subscribers-by-query"`

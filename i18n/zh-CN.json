@@ -1024,5 +1024,19 @@
     "users.userRole": "用户角色",
     "users.userRoles": "用户角色",
     "users.usernameHelp": "使用密码登录时填写此用户名",
-    "users.verifyEmail": "验证邮箱地址"
+    "users.verifyEmail": "验证邮箱地址",
+    "subExport.title": "导出联系人",
+    "subExport.scope": "导出范围",
+    "subExport.page": "本页已选",
+    "subExport.all": "跨页全部匹配",
+    "subExport.columns": "CSV 内容",
+    "subExport.base": "基础联系人信息",
+    "subExport.detail": "联系人及名单订阅明细",
+    "subExport.tags": "包含联系人标签",
+    "subExport.hint": "每个可见的名单订阅关系占一行，未加入名单的联系人订阅字段留空。更新时间不一定是退订时间。",
+    "subExport.private": "文件包含个人信息，请妥善保管。",
+    "subExport.invalid": "请检查导出选项和所选名单。",
+    "subExport.limitLists": "只导出指定名单的订阅关系",
+    "subExport.pick": "选择一个或多个名单",
+    "subExport.help": "上方数量按联系人统计，文件仅包含所选名单中匹配的订阅关系。"
 }

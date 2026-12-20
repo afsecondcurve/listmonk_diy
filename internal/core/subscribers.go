@@ -275,7 +275,7 @@ func (c *Core) DeleteSubscriberActivity(id int, activityType string) error {
 // on the given criteria in an exportable form. The iterator function returned can be called
 // repeatedly until there are nil subscribers. It's an iterator because exports can be extremely
 // large and may have to be fetched in batches from the DB and streamed somewhere.
-func (c *Core) ExportSubscribers(ctx context.Context, searchStr, query string, subIDs, listIDs []int, subStatus, subscriberStatus string, batchSize int) (func() ([]models.SubscriberExport, error), error) {
+func (c *Core) ExportSubscribers(ctx context.Context, searchStr, query string, subIDs, listIDs []int, subStatus, subscriberStatus string, batchSize int, subscriptions, tags bool) (func() ([]models.SubscriberExport, error), error) {
 	if subIDs == nil {
 		subIDs = []int{}
 	}
@@ -302,8 +302,14 @@ func (c *Core) ExportSubscribers(ctx context.Context, searchStr, query string, s
 			c.i18n.Ts("subscribers.errorPreparingQuery", "error", err.Error()))
 	}
 
+	// 先校验用户查询的表范围。标签只在获授权时通过外层固定查询读取。
+	args := []any{pq.Array(listIDs), 0, pq.Array(subIDs), subStatus, searchStr, batchSize, subscriberStatus}
+	if subscriptions || tags {
+		stmt = strings.Replace(c.q.SubscriberExportDetails, "%contacts%", strings.TrimSuffix(strings.TrimSpace(stmt), ";"), 1)
+		args = append(args, subscriptions, tags)
+	}
+
 	// Create a new read-only transaction for each batch.
-	id := 0
 	return func() ([]models.SubscriberExport, error) {
 		tx, err := c.db.BeginTxx(ctx, &sql.TxOptions{ReadOnly: true})
 		if err != nil {
@@ -312,7 +318,7 @@ func (c *Core) ExportSubscribers(ctx context.Context, searchStr, query string, s
 		defer tx.Rollback()
 
 		var out []models.SubscriberExport
-		if err := tx.SelectContext(ctx, &out, stmt, pq.Array(listIDs), id, pq.Array(subIDs), subStatus, searchStr, batchSize, subscriberStatus); err != nil {
+		if err := tx.SelectContext(ctx, &out, stmt, args...); err != nil {
 			c.log.Printf("error exporting subscribers by query: %v", err)
 			return nil, echo.NewHTTPError(http.StatusInternalServerError,
 				c.i18n.Ts("globals.messages.errorFetching", "name", "{globals.terms.subscribers}", "error", pqErrMsg(err)))
@@ -321,7 +327,7 @@ func (c *Core) ExportSubscribers(ctx context.Context, searchStr, query string, s
 			return nil, nil
 		}
 
-		id = out[len(out)-1].ID
+		args[1] = out[len(out)-1].ID
 		return out, nil
 	}, nil
 }

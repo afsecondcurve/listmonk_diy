@@ -145,6 +145,8 @@ type Subscription struct {
 // SubscriberExport represents a subscriber record that is exported to raw data.
 type SubscriberExport struct {
 	Base
+	Subscriptions types.JSONText `db:"subscriptions" json:"-"`
+	Tags          string         `db:"tags" json:"-"`
 
 	UUID    string `db:"uuid" json:"uuid"`
 	Email   string `db:"email" json:"email"`

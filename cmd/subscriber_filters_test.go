@@ -23,7 +23,7 @@ func renderSubscriberFilters(t *testing.T, d subscribersView) string {
 		t.Fatal(err)
 	}
 	views := template.New("admin").Funcs(initTplFuncs(l, &UrlConfig{RootPath: "/mail"}))
-	for _, name := range []string{"admin-header", "admin-footer", "filter-badge", "avatar-icon", "pagination", "manage-lists-form", "empty-state", "no-matches"} {
+	for _, name := range []string{"admin-header", "admin-footer", "filter-badge", "avatar-icon", "pagination", "list-selector", "manage-lists-form", "empty-state", "no-matches"} {
 		template.Must(views.New(name).Parse(` `))
 	}
 	template.Must(views.ParseFiles("../static/admin/views/subscribers.html"))
