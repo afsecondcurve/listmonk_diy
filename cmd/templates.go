@@ -1,12 +1,13 @@
 package main
 
 import (
-	"html/template"
 	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
+	"github.com/knadh/listmonk/internal/auth"
 	"github.com/knadh/listmonk/models"
 	"github.com/labstack/echo/v5"
 )
@@ -175,89 +176,97 @@ func (a *App) PreviewTemplateBody(c *echo.Context) error {
 	return renderSandboxedHTML(c, string(out))
 }
 
-// CreateTemplate handles template creation.
+type templateRequest struct {
+	models.Template
+	Note string `json:"note"`
+}
+
 func (a *App) CreateTemplate(c *echo.Context) error {
-	var o models.Template
+	var o templateRequest
 	if err := c.Bind(&o); err != nil {
 		return err
+	}
+	o.ID = 0
+	o.Version = 0
+	return a.saveTemplate(c, o, 0)
+}
+
+func (a *App) UpdateTemplate(c *echo.Context) error {
+	var o templateRequest
+	if err := c.Bind(&o); err != nil {
+		return err
+	}
+	o.ID = getID(c)
+	return a.saveTemplate(c, o, 0)
+}
+
+// 保存、恢复共用同一套校验和缓存更新；不接受客户端传入操作者或历史来源。
+func (a *App) saveTemplate(c *echo.Context, req templateRequest, restoredFrom int) error {
+	o := req.Template
+	note := strings.TrimSpace(req.Note)
+	if utf8.RuneCountInString(note) > 240 || strings.ContainsRune(note, 0) || o.Version < 0 {
+		return echo.NewHTTPError(http.StatusBadRequest, a.i18n.T("versions.invalid"))
+	}
+	var current models.Template
+	if o.ID != 0 {
+		var err error
+		current, err = a.core.GetTemplate(o.ID, false)
+		if err != nil {
+			return err
+		}
+		// 旧 API 可不带版本号；后台保存和恢复必须带打开编辑器时的版本。
+		if o.Version > 0 && o.Version != current.Version {
+			return echo.NewHTTPError(http.StatusConflict, a.i18n.T("versions.conflict"))
+		}
+		o.Version = current.Version
+		if o.Type != "" && o.Type != current.Type {
+			return echo.NewHTTPError(http.StatusBadRequest, a.i18n.T("versions.invalid"))
+		}
+		o.Type = current.Type
+		if restoredFrom == 0 {
+			if o.Body == "" {
+				o.Body = current.Body
+			}
+			if !o.BodySource.Valid || o.BodySource.String == "" {
+				o.BodySource = current.BodySource
+			}
+		}
 	}
 	if o.Type != models.TemplateTypeCampaign && o.Type != models.TemplateTypeCampaignVisual && o.Type != models.TemplateTypeTx {
 		return echo.NewHTTPError(http.StatusBadRequest, a.i18n.Ts("globals.messages.invalidFields", "name", "type"))
 	}
-
 	if err := a.validateTemplate(o); err != nil {
 		return err
 	}
-
-	// Subject is only relevant for fixed tx templates. For campaigns,
-	// the subject changes per campaign and is on models.Campaign.
-	var funcs template.FuncMap
-	if o.Type == models.TemplateTypeCampaign || o.Type == models.TemplateTypeCampaignVisual {
+	funcs := a.manager.GenericTemplateFuncs()
+	if o.Type != models.TemplateTypeTx {
 		o.Subject = ""
 		funcs = a.manager.TemplateFuncs(nil)
-	} else {
-		funcs = a.manager.GenericTemplateFuncs()
 	}
-
-	// Compile the template and validate.
 	if err := o.Compile(funcs); err != nil {
 		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
 	}
-
-	// Create the template the in the DB.
-	out, err := a.core.CreateTemplate(o.Name, o.Type, o.Subject, []byte(o.Body), o.BodySource)
+	if o.ID != 0 && restoredFrom == 0 && current.Name == o.Name && current.Subject == o.Subject &&
+		current.Body == o.Body && current.BodySource == o.BodySource {
+		return c.JSON(http.StatusOK, okResp{current})
+	}
+	var out models.Template
+	var err error
+	actor := auth.GetUser(c).ID
+	if o.ID == 0 {
+		out, err = a.core.CreateTemplate(o, actor, note)
+	} else {
+		out, err = a.core.UpdateTemplate(o, actor, note, restoredFrom)
+	}
 	if err != nil {
 		return err
 	}
-
-	// If it's a transactional template, cache it in the manager
-	// to be used for arbitrary incoming tx message pushes.
 	if o.Type == models.TemplateTypeTx {
+		o.ID = out.ID
+		o.Version = out.Version
 		a.manager.CacheTpl(out.ID, &o)
 	}
-
 	return c.JSON(http.StatusOK, okResp{out})
-}
-
-// UpdateTemplate handles template modification.
-func (a *App) UpdateTemplate(c *echo.Context) error {
-	var o models.Template
-	if err := c.Bind(&o); err != nil {
-		return err
-	}
-	if err := a.validateTemplate(o); err != nil {
-		return err
-	}
-
-	// Subject is only relevant for fixed tx templates. For campaigns,
-	// the subject changes per campaign and is on models.Campaign.
-	var funcs template.FuncMap
-	if o.Type == models.TemplateTypeCampaign || o.Type == models.TemplateTypeCampaignVisual {
-		o.Subject = ""
-		funcs = a.manager.TemplateFuncs(nil)
-	} else {
-		funcs = a.manager.GenericTemplateFuncs()
-	}
-
-	// Compile the template and validate.
-	if err := o.Compile(funcs); err != nil {
-		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
-	}
-
-	// Update the template in the DB.
-	id := getID(c)
-	out, err := a.core.UpdateTemplate(id, o.Name, o.Subject, []byte(o.Body), o.BodySource)
-	if err != nil {
-		return err
-	}
-
-	// If it's a transactional template, cache it.
-	if out.Type == models.TemplateTypeTx {
-		a.manager.CacheTpl(out.ID, &o)
-	}
-
-	return c.JSON(http.StatusOK, okResp{out})
-
 }
 
 // TemplateSetDefault handles template modification.
@@ -275,7 +284,11 @@ func (a *App) TemplateSetDefault(c *echo.Context) error {
 func (a *App) DeleteTemplate(c *echo.Context) error {
 	// Delete the template from the DB.
 	id := getID(c)
-	if err := a.core.DeleteTemplate(id); err != nil {
+	version, err := strconv.ParseInt(c.QueryParam("version"), 10, 32)
+	if c.QueryParams().Has("version") && (err != nil || version <= 0) {
+		return echo.NewHTTPError(http.StatusBadRequest, a.i18n.T("versions.invalid"))
+	}
+	if err := a.core.DeleteTemplate(id, int(version)); err != nil {
 		return err
 	}
 

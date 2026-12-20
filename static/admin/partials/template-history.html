@@ -1,0 +1,86 @@
+{{ define "template-history" -}}
+<dialog x-ref="versionsDialog" class="version-drawer" aria-labelledby="history-heading" @close="closeHistory">
+	<div class="dialog-card">
+		<header class="dialog-head hstack justify-between">
+			<h4 class="dialog-title" id="history-heading">{{ .L.T "versions.history" }} · {{ .Data.Template.Name }}</h4>
+			<button type="button" class="small ghost" aria-label="{{ .L.T "globals.buttons.close" }}" @click="$refs.versionsDialog.close()">{{ Icon "x" }}</button>
+		</header>
+		<div role="alert" x-show="history.error" x-text="history.error"></div>
+		<div class="version-layout">
+			<nav class="version-list" aria-label="{{ .L.T "versions.history" }}">
+				<template x-for="row in history.rows" :key="row.version">
+					<button type="button" class="ghost" :aria-current="row.version === history.selected?.version ? 'true' : null"
+						:disabled="history.busy" @click="selectVersion(row)" :data-version="row.version">
+						<span><strong x-text="'v' + row.version"></strong>
+							<small class="badge outline" x-show="row.version === history.rows[0].version">{{ .L.T "versions.current" }}</small>
+						</span>
+						<small class="text-light" x-text="niceDate(row.created_at, true)"></small>
+						<span x-text="row.author || (row.created_by ? '{{ .L.T "versions.user" }} #' + row.created_by : '{{ .L.T "versions.unknown" }}')"></span>
+						<small x-show="row.restored_from" x-text="restoredLabel(row.restored_from)"></small>
+						<span x-show="row.note" x-text="row.note"></span>
+					</button>
+				</template>
+				<button type="button" class="outline small" x-show="history.more" :disabled="history.busy" @click="moreVersions">{{ .L.T "versions.more" }}</button>
+			</nav>
+			<div class="version-workspace">
+				<div role="status" x-show="history.busy">{{ .L.T "versions.loading" }}</div>
+				<template x-if="history.selected">
+					<div class="version-detail">
+						<div class="hstack gap-2 version-modes" role="group" aria-label="{{ .L.T "versions.compare" }}">
+							{{ range $mode, $label := dict "single" "versions.single" "compare" "versions.compare" "source" "versions.source" }}
+							<button type="button" class="small" :class="{outline: history.mode !== '{{ $mode }}'}" @click="compareSource('{{ $mode }}')">{{ $.L.T $label }}</button>
+							{{ end }}
+							{{ if eq .Data.Template.Type "campaign_visual" }}
+							<button type="button" class="small" :class="{outline: history.mode !== 'json'}" @click="compareSource('json')">{{ .L.T "versions.json" }}</button>
+							{{ end }}
+						</div>
+						<small class="text-light" x-show="hasChanges()">{{ .L.T "versions.changed" }}</small>
+						<div class="version-panes" x-show="history.mode === 'single' || history.mode === 'compare'">
+							<section>
+								<strong x-text="'v' + history.selected.version + ' · ' + history.selected.name"></strong>
+								<small x-text="history.selected.subject"></small>
+								<iframe :src="versionURL(history.selected.version) + '/preview'" sandbox="" title="{{ .L.T "versions.single" }}"></iframe>
+							</section>
+							<template x-if="history.mode === 'compare'">
+								<section>
+									<strong>{{ .L.T "versions.saved" }} · v{{ .Data.Template.Version }} · {{ .Data.Template.Name }}</strong>
+									<small>{{ .Data.Template.Subject }}</small>
+									<iframe :src="versionURL(version) + '/preview'" sandbox="" title="{{ .L.T "versions.saved" }}"></iframe>
+								</section>
+							</template>
+						</div>
+						<div class="version-source" x-show="history.mode === 'source' || history.mode === 'json'">
+							<div class="hstack gap-2">
+								<span class="removed">− v<span x-text="history.selected.version"></span> {{ .L.T "versions.removed" }}</span>
+								<span class="added">+ v{{ .Data.Template.Version }} {{ .L.T "versions.added" }}</span>
+							</div>
+							<p x-show="!history.lines.length">{{ .L.T "versions.noDiff" }}</p>
+							<template x-for="(part, idx) in history.lines" :key="idx">
+								<pre :class="part.kind" x-text="part.text"></pre>
+							</template>
+						</div>
+						{{ if .Data.Can "templates:manage" }}
+						<div class="version-restore vstack gap-2">
+							<small x-text="impactMessage()"></small>
+							<details x-show="history.impact?.recent?.length">
+								<summary>{{ .L.T "versions.references" }}</summary>
+								<template x-for="item in history.impact?.recent || []" :key="item.id">
+									<div><a target="_blank" rel="noopener noreferrer" :href="'{{ URI "/admin/campaigns" }}/' + item.id" x-text="item.name"></a></div>
+								</template>
+							</details>
+							<small>{{ .L.T "versions.used" }}</small>
+							<small role="alert" x-show="history.rows[0].version !== version">{{ .L.T "versions.conflict" }}</small>
+							<div class="hstack gap-2">
+								<input x-show="history.selected.version !== version" aria-label="{{ .L.T "versions.note" }}" placeholder="{{ .L.T "versions.note" }}" maxlength="240" x-model="history.note" />
+								<button type="button" class="outline" :disabled="history.busy" @click="copyVersion">{{ Icon "copy" }} {{ .L.T "versions.copy" }}</button>
+								<button type="button" x-show="history.selected.version !== version" :disabled="history.busy || history.rows[0].version !== version" @click="restoreVersion">{{ .L.T "versions.restore" }}</button>
+							</div>
+						</div>
+						{{ end }}
+					</div>
+				</template>
+			</div>
+		</div>
+	</div>
+</dialog>
+{{- end }}

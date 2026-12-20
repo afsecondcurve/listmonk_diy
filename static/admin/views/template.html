@@ -12,7 +12,7 @@
 	const _tpl = {{ ToJSON $t }};
 </script>
 
-<section class="templates" x-data="templateForm(_tpl, {{ $isNew }})"
+<section class="templates" data-api="{{ URI "/api/templates" }}" data-list="{{ URI "/admin/templates" }}" x-data="templateForm(_tpl, {{ $isNew }})"
 	@keydown.ctrl.s.window.prevent="onSaveShortcut" @keydown.meta.s.window.prevent="onSaveShortcut"
 	@keydown.window.prevent.f9="onPreviewBody">
 	<header class="row page-header">
@@ -32,6 +32,9 @@
 			</div>
 		</div>
 		<div class="col-6 hstack justify-end buttons">
+			{{ if and (not $isNew) ($d.Can "templates:get") }}
+			<button type="button" class="outline" data-testid="btn-history" @click="openHistory">{{ Icon "clock" }} {{ .L.T "versions.history" }} · v{{ $t.Version }}</button>
+			{{ end }}
 			<button type="button" class="outline external" data-testid="btn-preview" @click="onPreviewBody" aria-keyshortcuts="F9">{{ Icon "eye" }} {{ .L.T "globals.buttons.preview" }}</button>
 		</div>
 	</header>
@@ -86,6 +89,12 @@
 					<a href="https://listmonk.app/docs/templating" target="_blank" rel="noopener noreferrer">{{ Icon "link-2" }} {{ .L.T "globals.buttons.learnMore" }}</a>
 				</p>
 			</fieldset>
+			{{ if $canManage }}
+			<label data-field class="mt-4">{{ .L.T "versions.note" }}
+				<input x-model="note" name="note" maxlength="240" placeholder="{{ .L.T "versions.noteHint" }}" />
+			</label>
+			<div role="alert" x-show="saveError" x-text="saveError"></div>
+			{{ end }}
 			<footer class="hstack justify-between mt-6">
 				<div class="hstack gap-1">
 					{{- if not $isNew }}
@@ -96,13 +105,14 @@
 				</div>
 				<div class="hstack gap-3 justify-end">
 					{{- if $canManage }}
-						<button type="submit" data-variant="primary" data-testid="btn-save" :disabled="isLoading('templates')" :aria-busy="isLoading('templates')">{{ Icon "save" }} {{ .L.T "globals.buttons.save" }}</button>
+						<button type="submit" data-variant="primary" data-testid="btn-save" :disabled="saving" :aria-busy="saving">{{ Icon "save" }} {{ .L.T "globals.buttons.save" }}</button>
 					{{- end }}
 				</div>
 			</footer>
 		</div>
 	</form>
 
+	{{ if and (not $isNew) ($d.Can "templates:get") }}{{ template "template-history" . }}{{ end }}
 	{{ template "template-preview" . }}
 	{{ template "media-picker" . }}
 </section>

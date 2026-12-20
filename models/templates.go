@@ -32,6 +32,7 @@ func (t *tplRenderer) ExecuteTemplate(w io.Writer, name string, data any) error 
 // Template represents a reusable e-mail template.
 type Template struct {
 	Base
+	Version int `db:"version" json:"version"`
 
 	Name string `db:"name" json:"name"`
 	// Subject is only for type=tx.

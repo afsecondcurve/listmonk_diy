@@ -6,7 +6,6 @@ import (
 
 	"github.com/knadh/listmonk/models"
 	"github.com/labstack/echo/v5"
-	null "gopkg.in/volatiletech/null.v6"
 )
 
 // GetTemplates retrieves templates filtered by name and type.
@@ -47,30 +46,27 @@ func (c *Core) GetTemplate(id int, noBody bool) (models.Template, error) {
 }
 
 // CreateTemplate creates a new template.
-func (c *Core) CreateTemplate(name, typ, subject string, body []byte, bodySource null.String) (models.Template, error) {
-	var newID int
-	if err := c.q.CreateTemplate.Get(&newID, name, typ, subject, body, bodySource); err != nil {
-		return models.Template{}, echo.NewHTTPError(http.StatusInternalServerError,
-			c.i18n.Ts("globals.messages.errorCreating", "name", "{globals.terms.template}", "error", pqErrMsg(err)))
+func (c *Core) CreateTemplate(t models.Template, actor int, note string) (models.Template, error) {
+	var id int
+	if err := c.q.CreateTemplate.Get(&id, t.Name, t.Type, t.Subject, t.Body, t.BodySource, actor, note); err != nil {
+		c.log.Printf("error creating template: %T", err)
+		return models.Template{}, echo.NewHTTPError(http.StatusInternalServerError, c.i18n.T("versions.saveError"))
 	}
-
-	return c.GetTemplate(newID, false)
+	return c.GetTemplate(id, false)
 }
 
-// UpdateTemplate updates a given template.
-func (c *Core) UpdateTemplate(id int, name, subject string, body []byte, bodySource null.String) (models.Template, error) {
-	res, err := c.q.UpdateTemplate.Exec(id, name, subject, body, bodySource)
+// UpdateTemplate saves the validated content and its immutable revision in one statement.
+func (c *Core) UpdateTemplate(t models.Template, actor int, note string, restoredFrom int) (models.Template, error) {
+	var out models.Template
+	err := c.q.UpdateTemplate.Get(&out, t.ID, t.Name, t.Subject, t.Body, t.BodySource, t.Version, actor, note, restoredFrom)
+	if err == sql.ErrNoRows {
+		return out, echo.NewHTTPError(http.StatusConflict, c.i18n.T("versions.conflict"))
+	}
 	if err != nil {
-		return models.Template{}, echo.NewHTTPError(http.StatusInternalServerError,
-			c.i18n.Ts("globals.messages.errorUpdating", "name", "{globals.terms.template}", "error", pqErrMsg(err)))
+		c.log.Printf("error saving template revision: %T", err)
+		return out, echo.NewHTTPError(http.StatusInternalServerError, c.i18n.T("versions.saveError"))
 	}
-
-	if n, _ := res.RowsAffected(); n == 0 {
-		return models.Template{}, echo.NewHTTPError(http.StatusBadRequest,
-			c.i18n.Ts("globals.messages.notFound", "name", "{globals.terms.template}"))
-	}
-
-	return c.GetTemplate(id, false)
+	return out, nil
 }
 
 // SetDefaultTemplate sets a template as default.
@@ -84,13 +80,19 @@ func (c *Core) SetDefaultTemplate(id int) error {
 }
 
 // DeleteTemplate deletes a given template.
-func (c *Core) DeleteTemplate(id int) error {
+func (c *Core) DeleteTemplate(id, version int) error {
 	var delID int
-	if err := c.q.DeleteTemplate.Get(&delID, id); err != nil && err != sql.ErrNoRows {
+	if err := c.q.DeleteTemplate.Get(&delID, id, version); err != nil && err != sql.ErrNoRows {
 		return echo.NewHTTPError(http.StatusInternalServerError,
 			c.i18n.Ts("globals.messages.errorDeleting", "name", "{globals.terms.template}", "error", pqErrMsg(err)))
 	}
 	if delID == 0 {
+		if version > 0 {
+			current, err := c.GetTemplate(id, true)
+			if err == nil && current.Version != version {
+				return echo.NewHTTPError(http.StatusConflict, c.i18n.T("versions.deleteConflict"))
+			}
+		}
 		return echo.NewHTTPError(http.StatusBadRequest, c.i18n.T("templates.cantDeleteDefault"))
 	}
 

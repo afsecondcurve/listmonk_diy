@@ -252,6 +252,10 @@ func initHTTPHandlers(e *echo.Echo, a *App) {
 
 		g.GET("/api/templates", pm(a.GetTemplates, auth.PermTemplatesGet))
 		g.GET("/api/templates/:id", pm(hasID(a.GetTemplate), auth.PermTemplatesGet))
+		g.GET("/api/templates/:id/versions", pm(hasID(a.TemplateVersions), auth.PermTemplatesGet))
+		g.GET("/api/templates/:id/versions/:version", pm(hasID(a.TemplateVersion), auth.PermTemplatesGet))
+		g.GET("/api/templates/:id/versions/:version/preview", pm(hasID(a.PreviewTemplateVersion), auth.PermTemplatesGet))
+		g.POST("/api/templates/:id/versions/:version/restore", pm(hasID(a.RestoreTemplateVersion), auth.PermTemplatesManage))
 		g.GET("/api/templates/:id/preview", pm(hasID(a.PreviewTemplate), auth.PermTemplatesGet))
 		g.POST("/api/templates/preview", pm(a.PreviewTemplateBody, auth.PermTemplatesGet))
 		g.POST("/api/templates", pm(a.CreateTemplate, auth.PermTemplatesManage))

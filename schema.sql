@@ -80,6 +80,7 @@ CREATE INDEX IF NOT EXISTS idx_sub_lists_created_at ON subscriber_lists(created_
 CREATE INDEX IF NOT EXISTS idx_sub_lists_unsubscribed_updated_at ON subscriber_lists(updated_at) WHERE status = 'unsubscribed';
 
 -- templates
+DROP TABLE IF EXISTS template_versions CASCADE;
 DROP TABLE IF EXISTS templates CASCADE;
 CREATE TABLE templates (
     id              SERIAL PRIMARY KEY,
@@ -389,6 +390,31 @@ CREATE TABLE users (
     created_at       TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at       TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
+
+-- 模板历史只保存编辑数据，模板类型固定。版本号是同一模板内的并发写入条件。
+ALTER TABLE templates ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
+CREATE TABLE IF NOT EXISTS template_versions (
+    id BIGSERIAL PRIMARY KEY,
+    template_id INTEGER NOT NULL REFERENCES templates(id) ON DELETE CASCADE,
+    version INTEGER NOT NULL CHECK (version > 0),
+    name TEXT NOT NULL,
+    type template_type NOT NULL,
+    subject TEXT NOT NULL,
+    body TEXT NOT NULL,
+    body_source TEXT,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    note TEXT NOT NULL DEFAULT '' CHECK (char_length(note) <= 240),
+    restored_from INTEGER,
+    UNIQUE (template_id, version),
+    CHECK (restored_from IS NULL OR (restored_from > 0 AND restored_from < version))
+);
+CREATE INDEX IF NOT EXISTS idx_template_versions_author ON template_versions(created_by) WHERE created_by IS NOT NULL;
+
+-- 只对升级时的现存内容建立基线，不推断更早的版本或操作者。重复运行不生成额外快照。
+INSERT INTO template_versions(template_id, version, name, type, subject, body, body_source)
+SELECT id, version, name, type, subject, body, body_source FROM templates
+ON CONFLICT (template_id, version) DO NOTHING;
 
 -- 仅保存各账号的回复地址，不保存邮箱凭据。部分唯一索引保证每个账号至多一个默认地址。
 CREATE TABLE IF NOT EXISTS user_reply_mailboxes (

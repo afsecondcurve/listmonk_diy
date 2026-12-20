@@ -1,6 +1,7 @@
 package main
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -79,8 +80,12 @@ func (a *App) SendTxMessage(c *echo.Context) error {
 			a.i18n.Ts("globals.messages.permissionDenied", "name", auth.PermSubscribersGet))
 	}
 
-	// Get the cached tx template.
-	tpl, err := a.manager.GetTpl(m.TemplateID)
+	// 每个事务请求校验一次版本，避免在另一实例保存或恢复后继续使用旧模板。
+	tpl, err := a.currentTxTemplate(c, m.TemplateID)
+	if err != nil && err != sql.ErrNoRows {
+		a.log.Printf("error loading transactional template %d: %T", m.TemplateID, err)
+		return echo.NewHTTPError(http.StatusInternalServerError, a.i18n.T("versions.loadError"))
+	}
 	if err != nil {
 		return echo.NewHTTPError(http.StatusBadRequest,
 			a.i18n.Ts("globals.messages.notFound", "name", fmt.Sprintf("template %d", m.TemplateID)))

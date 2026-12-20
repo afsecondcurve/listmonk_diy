@@ -373,7 +373,10 @@ func (m *Manager) CacheTpl(id int, tpl *models.Template) {
 	}
 
 	m.tplsMut.Lock()
-	m.tpls[id] = tpl
+	// 多个请求可能以不同顺序完成编译，不允许旧快照覆盖新缓存。
+	if old := m.tpls[id]; old == nil || old.Version <= tpl.Version {
+		m.tpls[id] = tpl
+	}
 	m.tplsMut.Unlock()
 }
 

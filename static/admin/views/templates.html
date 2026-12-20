@@ -5,7 +5,7 @@
 {{- $base := URI "/admin/templates" -}}
 {{- $canManage := $d.Can "templates:manage" -}}
 
-<section class="templates" x-data="templatesView">
+<section class="templates" data-api="{{ URI "/api/templates" }}" x-data="templatesView">
 	<header class="row page-header">
 		<div class="col-4">
 			<h1 class="page-title">
@@ -95,7 +95,7 @@
 											{{- end }}
 											{{- if not .IsDefault }}
 												<hr />
-												<button type="button" role="menuitem" class="ghost" data-variant="danger" data-testid="btn-delete" :disabled="isLoading('templates')" @click.prevent="onDelete({{ .ID }}, {{ ToJSON .Name }})">{{ Icon "trash-2" }} {{ $.L.T "globals.buttons.delete" }}</button>
+												<button type="button" role="menuitem" class="ghost" data-variant="danger" data-testid="btn-delete" :disabled="isLoading('templates')" @click.prevent="onDelete({{ .ID }}, {{ ToJSON .Name }}, {{ .Version }})">{{ Icon "trash-2" }} {{ $.L.T "globals.buttons.delete" }}</button>
 											{{- end }}
 										{{- end }}
 									</menu>

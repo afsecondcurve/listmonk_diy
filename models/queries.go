@@ -127,6 +127,10 @@ type Queries struct {
 	QueryMedia   *sqlx.Stmt `query:"query-media"`
 	DeleteMedia  *sqlx.Stmt `query:"delete-media"`
 
+	TemplateVersions   *sqlx.Stmt `query:"template-versions"`
+	TemplateVersion    *sqlx.Stmt `query:"template-version"`
+	TemplateImpact     *sqlx.Stmt `query:"template-impact"`
+	TxTemplateVersion  *sqlx.Stmt `query:"tx-template-version"`
 	CreateTemplate     *sqlx.Stmt `query:"create-template"`
 	GetTemplates       string     `query:"get-templates"`
 	UpdateTemplate     *sqlx.Stmt `query:"update-template"`
